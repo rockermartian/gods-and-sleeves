@@ -128,9 +128,10 @@ add('evenement-hemodike', 'Hémodicé', 'event', [0, 0, 0, 0, 0], 5, [], 'Gagnez
 add('evenement-lune', 'Lune de Sang', 'event', null, 0, [], 'Le Monde sombre dans les ténèbres ! La Fin des Temps approche… Bientôt il sera trop tard !');
 add('evenement-kere', 'Kère du Chaos', 'event', null, 0, [], 'C’est la Fin des Temps ! La partie se termine immédiatement !');
 
-// ---- Pioche Éléments : 36 de chaque, 16 Foudre, 4 Sleeve bonus ----
+// ---- Pioche Éléments : 36 de chaque, 20 Foudre, 4 Sleeve bonus ----
+// les 4 dernières Foudres sont en fin de liste : les parties sauvegardées avec 16 Foudres gardent les bons numéros de cartes
 const E = [];
-[36, 36, 36, 36, 16, 4].forEach((n, el) => {
+[[TERRE, 36], [EAU, 36], [AIR, 36], [FEU, 36], [FOUDRE, 16], [SLEEVE, 4], [FOUDRE, 4]].forEach(([el, n]) => {
   const key = el === SLEEVE ? 'sleeve' : EL[el];
   for (let k = 0; k < n; k++) E.push({ id: `element-${key}`, name: el === SLEEVE ? 'Sleeve bonus' : EL_NAME[el], fam: 'element', el, img: `element-${key}`,
     text: el === SLEEVE ? 'Super bonus : pendant votre tour, échangez cette carte contre n’importe quelle sleeve de la rivière, sans dépenser votre action.'

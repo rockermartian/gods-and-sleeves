@@ -32,8 +32,9 @@ const ven = (s, x, extra = {}) => apply(s, { t: 'ven', c: id(x), ...extra });
 const has = (p, x) => p.board.some((b) => b.c === id(x));
 const els = (p) => p.hand.filter(isElem).map((c) => CARD[c].el).sort();
 
-test('composition : 97 Mythologie, 164 Éléments, 30 Sleeves', () => {
-  assert.deepEqual([MYTH.length, ELEMS.length, SLEEVES.length], [97, 164, 30]);
+test('composition : 97 Mythologie, 168 Éléments dont 20 Foudres, 30 Sleeves', () => {
+  assert.deepEqual([MYTH.length, ELEMS.length, SLEEVES.length], [97, 168, 30]);
+  assert.deepEqual([TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE].map((e) => ELEMS.filter((c) => CARD[c].el === e).length), [36, 36, 36, 36, 20, 4]);
   assert.equal(costText(CARD[id('dieu-zeus')]), '1 Terre + 1 Eau + 1 Air + 1 Feu + 1 Foudre');
 });
 test('mise en place : Lune au-dessus du dernier quart, Kère dedans', () => {

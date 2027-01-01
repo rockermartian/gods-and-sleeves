@@ -263,3 +263,13 @@ test('la Foudre Divine ne sert jamais de joker dans l’affichage du coût', () 
   pl.hand = [ELEMS.find((c) => CARD[c].el === FOUDRE)];
   assert.equal(coverage(pl, CARD[id('heros-griffon')])[0][1], 'jok');
 });
+
+test('sauvegardes de l’ancienne adresse /v2/ : reprises une fois, sans écraser la partie en cours', async () => {
+  const { adopt } = await import('../js/store.js');
+  const box = (o) => { const m = new Map(Object.entries(o)); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+  const st = (n) => JSON.stringify({ w: [n, 0, 0], l: [0, 0, 0], best: 0 });
+  const a = box({ 'gs2.opts': 'o2', 'gs.opts': 'o1', 'gs2.stats': st(3), 'gs.stats': st(2), 'gs2.game': 'g2' }); adopt(a);
+  assert.deepEqual(Object.fromEntries(a.m), { 'gs.opts': 'o2', 'gs.stats': st(3), 'gs.game': 'g2' });
+  const b = box({ 'gs.opts': 'o1', 'gs2.stats': st(1), 'gs.stats': st(5), 'gs2.game': 'g2', 'gs.game': 'g1' }); adopt(b);
+  assert.deepEqual(Object.fromEntries(b.m), { 'gs.opts': 'o1', 'gs.stats': st(5), 'gs.game': 'g1' });
+});

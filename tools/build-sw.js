@@ -8,8 +8,7 @@ const h = createHash('sha256'); all.forEach((f) => h.update(f).update(readFileSy
 const big = (f) => f.includes('/lg/') || f.includes('/cut/');
 const core = ['./', ...all.filter((f) => !big(f))], lg = all.filter(big);
 writeFileSync('sw.js', `// Fichier généré par tools/build-sw.js : ne pas modifier à la main.
-const P = self.registration.scope.endsWith('/v2/') ? 'gsv2-' : 'gs-'; // deux versions peuvent partager le domaine
-const V = P + '${h.digest('hex').slice(0, 12)}';
+const P = 'gs-', V = P + '${h.digest('hex').slice(0, 12)}';
 const CORE = ${JSON.stringify(core)};
 const LARGE = ${JSON.stringify(lg)};
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });

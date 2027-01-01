@@ -49,7 +49,7 @@ async function botMove(s) {
 function start(s, lvl, fresh = false, lesson = false) {
   unguide(); tour = lesson ? 0 : -1; G = s; level = lvl; token++; logs = []; shown = [s.p[0].coins, s.p[1].coins];
   document.body.classList.toggle('moon', s.moon);
-  show('game');
+  $('#focus')?.remove(); show('game'); hold();
   $('#opp-name').innerHTML = `${BOTS[level].name}<small>${BOTS[level].lvl}</small>`;
   $('#opp-face i').style.backgroundImage = `url(assets/cards/sm/${BOTS[level].img}.webp)`;
   tb.mount($('#table')); tb.resize();
@@ -72,12 +72,19 @@ async function versus() {
   o.classList.add('leave'); dim(false); setTimeout(() => o.remove(), 300); await wait(160);
 }
 
+/** Le joueur lit une carte ou un panneau : la partie l'attend. */
+const reading = () => !!(tb.focused() || $('#overlay .inspect:not(.out), #overlay .sheetwrap:not(.out):not([hidden])'));
+async function calm(k) { while (k === token && reading()) await new Promise((r) => setTimeout(r, 90)); }
+/** Coup du joueur : ignoré si ce n'est plus à lui de décider. */
+const act = (m) => { if (!busy && G && !G.over && actor(G) === 0) step(m); };
 async function step(m) {
-  const k = token, evs = [];
+  const k = token, evs = [], keep = G.pend?.k === 'discard'; // la main reste ouverte tant qu'il faut défausser
+  if (!keep) unfocus();
   unguide(); busy = true; hint(''); tb.highlight(G, null); closePreview();
   withEvents((e, s) => { evs.push([e, clone(s)]); }, () => apply(G, m));
   if (tour < 0) { if (G.over) clearGame(); else saveGame(G, level); }
-  for (const [e, s] of evs) { if (k !== token) return; s.opt = G.opt; await play(e, s); }
+  for (const [e, s] of evs) { if (!keep) await calm(k); if (k !== token) return; s.opt = G.opt; await play(e, s); }
+  if (k === token && keep && G.pend?.k !== 'discard') unfocus();
   if (k !== token) return;
   speed.k = opts.fast ? 0.55 : 1;
   if (!G.over) { await tb.render(G, { d: 160, stagger: 0 }); hud(G); }
@@ -92,6 +99,7 @@ async function next(k) {
     const t0 = performance.now(), m = await botMove(G);
     const rest = T(G.pend ? 250 : 520) - (performance.now() - t0);
     if (rest > 0) await new Promise((r) => setTimeout(r, rest));
+    await calm(k);
     if (k === token) step(m);
     return;
   }
@@ -121,23 +129,23 @@ async function prompt() {
   busy = false;
   if (!d) {
     const l = legal(G);
-    if (l[0].t === 'pass') { step(l[0]); return; }
-    tb.highlight(G, true);
+    if (l[0].t === 'pass') { toast('Aucune action possible : vous passez.'); act(l[0]); return; }
+    tb.highlight(G, true); renew();
     hint(G.acts > 1 ? 'Encore une action !' : 'Piochez, vénérez ou sleevez', 'go');
     return;
   }
   const set = new Set(choices(G));
-  const P = (o) => pick(o).then((c) => { if (k === token) step(c === null ? { t: 'skip' } : { t: 'pick', c }); });
+  const P = (o) => pick(o).then((c) => { if (k === token) act(c === null ? { t: 'skip' } : { t: 'pick', c }); });
   const S = (c) => { const b = [...G.p[0].board, ...G.p[1].board].find((x) => x.c === c); return { c, sleeve: b?.s ?? null }; };
   switch (d.k) {
     case 'take2': tb.highlight(G, set); hint('Prenez un second élément', 'go'); break;
     case 'elemRiver': tb.highlight(G, set); hint(`${srcName()} : prenez un élément`, 'go'); break;
     case 'allyRiver': tb.highlight(G, set); hint(`${srcName()} : choisissez un Allié`, 'go'); break;
     case 'legendRiver': tb.highlight(G, set); hint(`${srcName()} : Légende à défausser`, 'go'); break;
-    case 'discard': tb.highlight(G, set); hint(`Main pleine : défaussez ${G.p[0].hand.filter(isElem).length - 7}`, 'warn'); break;
+    case 'discard': tb.highlight(G, set); zone('h'); hint(`Main pleine : défaussez ${G.p[0].hand.filter(isElem).length - 7}`, 'warn'); break;
     case 'hades': {
       const m = await choose({ title: 'Hadès', sub: 'Que réclamez-vous aux Enfers ?', options: [{ v: 'god', label: 'Ressusciter un Dieu', cls: 'gold' }, { v: 'ally', label: 'Choisir deux Alliés dans la pioche', cls: 'gold' }] });
-      if (k === token) step({ t: 'mode', m }); break;
+      if (k === token) act({ t: 'mode', m }); break;
     }
     case 'kill': P({ title: srcName(), sub: d.what === 'perso' ? 'Choisissez le personnage adverse à défausser.' : `Choisissez ${d.what === 'heros' ? 'le Héros' : 'la Créature'} adverse à défausser.`, cards: [...set].map(S), ok: 'Défausser' }); break;
     case 'stealAlly': P({ title: srcName(), sub: 'Choisissez l’Allié à prendre à votre adversaire.', cards: [...set].map(S), ok: 'Prendre' }); break;
@@ -151,8 +159,8 @@ async function prompt() {
     case 'freeSleeve': {
       const c = await pick({ title: 'Sleevez !', sub: 'Choisissez une sleeve gratuite dans la rivière.', cards: G.rS.filter((x) => x !== null).map(S), ok: 'Choisir', skip: 'Renoncer' });
       if (k !== token) return;
-      if (c === null) { step({ t: 'skip' }); return; }
-      const on = await target(c, false); if (k === token) step({ t: 'sleeve', c, on });
+      if (c === null) { act({ t: 'skip' }); return; }
+      const on = await target(c, false); if (k === token) act({ t: 'sleeve', c, on });
       break;
     }
     default:
@@ -174,41 +182,99 @@ async function buy(c) { // vénérer
     any = o.length === 1 ? o[0] : await choose({ title: d.name, sub: 'Avec quel élément payer ?', options: o.map((e) => ({ v: e, label: `${medal(e)} 3 ${EL_NAME[e]}` })), cancel: 'Annuler' });
     if (any === null || k !== token) { tb.render(G, { d: 200 }); return; }
   } else if (!payment(G.p[0], d)) return;
-  step(d.any ? { t: 'ven', c, any } : { t: 'ven', c });
+  act(d.any ? { t: 'ven', c, any } : { t: 'ven', c });
 }
 async function buySleeve(c, card) {
   const k = token, on = await target(c);
   if (k !== token) return;
   if (on === null) { tb.render(G, { d: 200 }); return; }
-  step(card === undefined ? { t: 'sleeve', c, on } : { t: 'bonus', c, on, card });
+  act(card === undefined ? { t: 'sleeve', c, on } : { t: 'bonus', c, on, card });
 }
 async function useBonus(card) {
   if (!sleevable(G.p[0]).length) { toast('Il vous faut un personnage non sleevé.'); return; }
   const k = token, c = await pick({ title: 'Sleeve bonus', sub: 'Échangez-la contre n’importe quelle sleeve, sans dépenser votre action.', cards: G.rS.filter((x) => x !== null).map((x) => ({ c: x })), ok: 'Choisir', skip: 'Annuler' });
   if (c !== null && k === token) buySleeve(c, card);
 }
-const haveEls = () => { const n = [0, 0, 0, 0, 0]; const me = G.p[0]; me.hand.forEach((c) => { if (isElem(c) && CARD[c].el < 5) n[CARD[c].el]++; }); me.board.forEach((b) => { if (CARD[b.c].fam === 'divin') n[CARD[b.c].el]++; }); return n; };
-
+/** Cartes voisines de c, dans l'ordre où on les voit : on passe de l'une à l'autre en balayant. */
+function siblings(c) {
+  const f = tb.focused(), z = tb.node(c)?.dataset.zone;
+  if (z === 'rM' || z === 'rS' || z === 'rE') return G[z].filter((x) => x !== null);
+  if (f || z === 'h' || z === 'bM' || z === 'bO') return [...document.querySelectorAll(`#table .card[data-zone="${z}"]`)].sort((a, b) => a.style.zIndex - b.style.zIndex).map((n) => +n.dataset.c);
+  return [c];
+}
+let open = null; // carte du plateau affichée en grand
+const renew = () => { if (open !== null && $('#overlay .inspect:not(.out)')) show1(open); };
+/** Ouvre une carte du plateau en grand, avec ce que l'on peut en faire maintenant. */
+function show1(c) {
+  const n = tb.node(c), z = n?.dataset.zone; if (!z || z === 'hO') return;
+  const d = CARD[c], mine = !busy && actor(G) === 0 && !G.over, pend = G.pend, me = G.p[0], ready = mine && !pend, list = siblings(c);
+  const o = { have: z === 'rM' ? me : null, actions: [], onclose: () => { open = null; } };
+  const b = [...me.board, ...G.p[1].board].find((x) => x.c === c); o.sleeve = b?.s ?? null;
+  if (b && b.g !== null && b.g !== undefined) o.note = `Protège ${CARD[b.g].name}.`;
+  if (mine && pend && n.classList.contains('pick')) o.actions.push({ label: pend.k === 'legendRiver' || pend.k === 'discard' ? 'Défausser' : z === 'rE' ? 'Prendre' : 'Ajouter à mon jeu', cls: 'gold', fn: () => act({ t: 'pick', c }) });
+  else if (z === 'rE' && ready) o.actions.push({ label: 'Prendre', cls: 'gold', fn: () => act({ t: 'take', c }) });
+  else if (z === 'h' && ready && isElem(c) && d.el === SLEEVE) o.actions.push({ label: 'Utiliser', cls: 'gold', fn: () => useBonus(c) });
+  else if (z === 'rM') {
+    const can = d.any ? [0, 1, 2, 3, 4].some((e) => payment(me, d, e)) : !!payment(me, d);
+    o.note = ready && !can ? (me.coins < (d.coin || 0) ? 'Il vous manque des Drachmes.' : 'Il vous manque des éléments.') : warn(d, ready);
+    if (ready) o.actions.push({ label: 'Vénérer', cls: 'gold', off: !can, fn: () => buy(c) });
+  } else if (z === 'rS') {
+    const on = sleevable(me).length, can = on && me.coins >= d.price;
+    o.note = ready && !on ? 'Vénérez d’abord un personnage à sleever.' : ready && !can ? 'Il vous manque des Drachmes.' : '';
+    if (ready) o.actions.push({ label: 'Acquérir', cls: 'gold', off: !can, fn: () => buySleeve(c) });
+  } else if (z === 'bM' && ready && d.guard && guardable(me).length > 1) o.actions.push({ label: 'Changer la protection', fn: async () => {
+    const k = token, on = await pick({ title: d.name, sub: 'Quel Allié protéger ?', cards: guardable(me).map((x) => ({ c: x.c, sleeve: x.s })), ok: 'Protéger', skip: 'Annuler' });
+    if (k === token && on !== null && setGuard(G, 0, c, on)) { if (tour < 0) saveGame(G, level); tb.render(G, { d: 0 }); refreshHi(); }
+  } });
+  if (list.length > 1) o.nav = (k) => show1(list[(list.indexOf(c) + k + list.length) % list.length]);
+  inspect(c, o); open = c;
+}
 function tap(c) {
   const n = tb.node(c), z = n?.dataset.zone; if (!z) return;
-  const d = CARD[c], mine = !busy && actor(G) === 0, pend = G.pend;
-  const picked = mine && pend && n.classList.contains('pick');
-  if (z === 'hO') { toast(`${who(1)} a ${G.p[1].hand.length} carte(s) en main.`); return; }
-  if (z === 'bM' || z === 'bO') { realm(z === 'bO' ? 1 : 0); return; }
-  if (picked && (z === 'rE' || z === 'h')) { step({ t: 'pick', c }); return; }
-  if (picked) { inspect(c, { actions: [{ label: pend.k === 'legendRiver' ? 'Défausser' : 'Ajouter à mon jeu', cls: 'gold', fn: () => step({ t: 'pick', c }) }] }); return; }
-  const act = mine && !pend;
-  if (z === 'rE' && act) { step({ t: 'take', c }); return; }
-  if (z === 'h') { if (isElem(c) && d.el === SLEEVE && act) inspect(c, { actions: [{ label: 'Utiliser', cls: 'gold', fn: () => useBonus(c) }] }); else inspect(c); return; }
-  if (z === 'rM') {
-    const can = d.any ? [0, 1, 2, 3, 4].some((e) => payment(G.p[0], d, e)) : !!payment(G.p[0], d);
-    inspect(c, { have: haveEls(), note: act && !can ? (G.p[0].coins < d.coin ? 'Il vous manque des Drachmes.' : 'Il vous manque des éléments.') : warn(d, act), actions: act ? [{ label: 'Vénérer', cls: 'gold', off: !can, fn: () => buy(c) }] : [] });
-    return;
+  if (z === 'hO') { toast(`${who(1)} a ${G.p[1].hand.length} carte${G.p[1].hand.length > 1 ? 's' : ''} en main.`); return; }
+  const mine = !busy && actor(G) === 0, picked = mine && G.pend && n.classList.contains('pick');
+  if (!tb.focused() && (z === 'h' || z === 'bM' || z === 'bO')) { zone(z); return; }
+  if (picked && (z === 'rE' || z === 'h')) { act({ t: 'pick', c }); return; }
+  if (z === 'rE' && mine && !G.pend) { act({ t: 'take', c }); return; }
+  show1(c);
+}
+
+// ---------- Zone ramenée au centre : main ou royaume ----------
+function unfocus() { $('#focus')?.remove(); tb.setFocus(null); }
+/** Agrandit la main ('h'), votre royaume ('bM') ou celui de l'adversaire ('bO'). */
+function zone(z) {
+  if (!G) return;
+  const p = z === 'bO' ? 1 : 0, hand = z === 'h', n = hand ? G.p[0].hand.length : G.p[p].board.length, over = !!G.over;
+  const drop = G.pend?.k === 'discard' && !busy && actor(G) === 0;
+  const tabs = [['h', 'Main', G.p[0].hand.length], ['bM', 'Royaume', G.p[0].board.length], ['bO', who(1), G.p[1].board.length]];
+  let foot;
+  if (hand) foot = `<p class="sub">${drop ? `<b>Main pleine.</b> Touchez ${G.p[0].hand.filter(isElem).length - 7 > 1 ? `les ${G.p[0].hand.filter(isElem).length - 7} cartes` : 'la carte'} à défausser.` : n ? 'Touchez une carte pour la lire.' : 'Votre main est vide.'}</p>`;
+  else {
+    const a = pips(G.p[p]), b = pips(G.p[1 - p]), sc = score(G, p), parts = [[sc.coins, 'Drachmes'], [sc.domPts, 'Domaines'], [sc.slPts, 'sleeves'], [p === 0 || over ? sc.poison : 0, 'Poisons']].filter((x, i) => x[0] || !i).map((x) => x.join(' ')).join(' + ');
+    foot = `<div class="maj">${[0, 1, 2, 3, 4].map((e) => `<span class="${a[e] > b[e] ? 'lead' : ''}">${medal(e)}<b>${a[e]}</b><small>contre ${b[e]}</small></span>`).join('')}</div>
+      <p class="sub">${over ? 'Total final' : 'Score si tout s’arrêtait là'} : <b>${sc.total}</b>${parts ? ` <small>(${parts})</small>` : ''}</p>`;
   }
-  if (z === 'rS') {
-    const on = sleevable(G.p[0]).length, can = on && G.p[0].coins >= d.price;
-    inspect(c, { note: act && !on ? 'Vénérez d’abord un personnage à sleever.' : act && !can ? 'Il vous manque des Drachmes.' : '', actions: act ? [{ label: 'Acquérir', cls: 'gold', off: !can, fn: () => buySleeve(c) }] : [] });
-  }
+  $('#focus')?.remove();
+  const f = el('', `<div class="tabs">${tabs.map(([k, t, c]) => `<button data-z="${k}" class="${k === z ? 'on' : ''}">${t} <i>${c}</i></button>`).join('')}</div>${n || hand ? '' : `<p class="none">${p ? `${who(1)} n’a encore aucune carte en jeu.` : 'Vous n’avez encore aucune carte en jeu.'}</p>`}<div class="foot">${foot}<button class="btn">${over ? 'Retour au score' : 'Fermer'}</button></div>`);
+  f.id = 'focus'; $('#stage').append(f); hold();
+  f.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { if (b.dataset.z !== z) zone(b.dataset.z); }; });
+  $('.foot .btn', f).onclick = shut;
+  if (over) $('.finale')?.classList.add('aside');
+  tb.setFocus(z).then(refreshHi);
+}
+/** Referme la zone agrandie. */
+function shut() { unfocus(); $('.finale')?.classList.remove('aside'); refreshHi(); }
+
+// ---------- Bouton retour du téléphone ----------
+/** Garde une entrée d'historique d'avance tant qu'il y a quelque chose à refermer. */
+const hold = () => { if (!history.state?.gs) try { history.pushState({ gs: 1 }, ''); } catch { /* page locale */ } };
+function back() {
+  const top = [...document.querySelectorAll('#overlay .inspect:not(.out), #overlay .sheetwrap:not(.out):not([hidden])')].pop();
+  if (top?.classList.contains('inspect')) closePreview();
+  else if (top) (top.querySelector('.x') || top.querySelector('[data-cancel]'))?.click();
+  else if ($('#focus')) shut();
+  else if ($('.finale')) $('#f-home').click();
+  else if (G) menu();
 }
 function warn(d, act) { // prévient quand l'effet ne ferait rien
   if (!act) return '';
@@ -225,40 +291,45 @@ function warn(d, act) { // prévient quand l'effet ne ferait rien
 // ---------- Gestes : toucher, maintenir, glisser ----------
 function gestures() {
   const t = $('#table');
-  let g = null;
+  let g = null, held = null;
   t.addEventListener('pointerdown', (e) => {
+    if (!G || (g && e.pointerId !== g.id)) return; // un second doigt ne dérange pas le premier
     if (busy && G && !G.over) speed.k = Math.min(speed.k, 0.32); // toucher l'écran accélère la mise en scène
-    const n = e.target.closest('.card'); if (!n || n.classList.contains('down')) { if (e.target.closest('.p-xM')) discard(); else fx.tapAt(e.clientX, e.clientY); return; }
-    g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; inspect(c, { sleeve: [...G.p[0].board, ...G.p[1].board].find((b) => b.c === c)?.s ?? null }); } }, 420) };
+    const n = e.target.closest('.card'); if (!n || n.classList.contains('down')) { if (tb.focused()) { shut(); return; }
+      const y = (e.clientY - tb.stage.y) / tb.stage.u, Z = tb.Z;
+      if (e.target.closest('.p-xM')) discard(); else if (y > Z.opp.y - 4 && y < Z.opp.y + Z.opp.h + 4) zone('bO'); else if (y > Z.me.y - 4 && y < Z.me.y + Z.me.h + 4) zone('bM'); else if (y > Z.hand.y - 6) zone('h'); else fx.tapAt(e.clientX, e.clientY);
+      return;
+    }
+    g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; held = e.pointerId; show1(c); } }, 420) };
   });
   t.addEventListener('pointermove', (e) => {
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
     if (!g.drag && Math.hypot(dx, dy) > 10) {
-      const ok = !busy && actor(G) === 0 && ((['rM', 'rS'].includes(g.z) && !G.pend) || (g.z === 'rE' && !G.pend) || (g.n.classList.contains('pick') && g.z[0] === 'r'));
+      const ok = !busy && !tb.focused() && actor(G) === 0 && ((['rM', 'rS'].includes(g.z) && !G.pend) || (g.z === 'rE' && !G.pend) || (g.n.classList.contains('pick') && g.z[0] === 'r'));
       clearTimeout(g.t);
       if (!ok) { g = null; return; }
       g.drag = true; g.n.setPointerCapture?.(g.id); g.n.classList.add('drag'); $('#stage').classList.add('dropping'); g.n.style.transition = 'none'; g.n.style.zIndex = 200; g.lx = e.clientX; g.tx = e.clientX; g.ty = e.clientY; tb.auras(g.c);
     }
     if (g.drag) {
       const p = tb.pos(g.c), u = tb.stage.u, vx = Math.max(-18, Math.min(18, (e.clientX - g.lx) * 1.6)); g.lx = e.clientX;
-      g.n.style.transform = `translate3d(${p.x * u + dx}px,${p.y * u + dy}px,0) rotate(${vx * 0.5}deg) scale(${Math.max(p.s, 0.8) * 1.12})`;
+      g.n.style.transform = `translate3d(${(p.x - p.w / 2) * u + dx}px,${(p.y - p.h / 2) * u + dy}px,0) rotate(${vx * 0.5}deg) scale(${g.z === 'rM' ? 0.8 : 1.15})`;
       if (Math.hypot(e.clientX - g.tx, e.clientY - g.ty) > 26) { g.tx = e.clientX; g.ty = e.clientY; fx.burst(e.clientX, e.clientY, fx.palOf(CARD[g.c]), 3, { speed: 90, size: 3.4, life: 0.5, g: 120 }); }
       $('#stage').classList.toggle('over', dropY(e));
     }
   });
-  const dropY = (e) => (e.clientY - tb.stage.y) / tb.stage.u > tb.Z.me.y - 34;
+  const dropY = (e, q = g) => (e.clientY - tb.stage.y) / tb.stage.u > tb.Z.me.y - 14 && e.clientY - q.y > 30;
   const end = (e) => {
     if (!g || e.pointerId !== g.id) return;
     clearTimeout(g.t); const q = g; g = null;
     if (!q.drag) { if (e.type === 'pointerup') tap(q.c); return; }
     q.n.classList.remove('drag'); $('#stage').classList.remove('dropping', 'over');
     const back = () => tb.render(G, { d: 240 }).then(() => refreshHi());
-    if (e.type !== 'pointerup' || !dropY(e)) { back(); return; }
+    if (e.type !== 'pointerup' || !dropY(e, q)) { back(); return; }
     const d = CARD[q.c];
     dropAt = { c: q.c, x: e.clientX, y: e.clientY };
-    if (G.pend) { step({ t: 'pick', c: q.c }); return; }
-    if (q.z === 'rE') step({ t: 'take', c: q.c });
+    if (G.pend) { act({ t: 'pick', c: q.c }); return; }
+    if (q.z === 'rE') act({ t: 'take', c: q.c });
     else if (q.z === 'rM') { if (q.n.classList.contains('can')) buy(q.c); else { back(); toast('Coût : ' + costText(d)); } } else if (q.n.classList.contains('can')) buySleeve(q.c); else { back(); toast(sleevable(G.p[0]).length ? `Coût : ${d.price} Drachmes` : 'Vénérez d’abord un personnage à sleever.'); }
   };
   t.addEventListener('touchend', (e) => e.preventDefault(), { passive: false }); // évite le clic fantôme sur le panneau qui vient de s'ouvrir
@@ -292,7 +363,7 @@ function hero(c, sleeve = null) { // grande carte flottante, alignée au départ
   h.innerHTML = `<div class="hc"><img src="${img(c)}" alt=""><img src="${img(c, 'lg')}" alt="">${hasCut(c) ? `<img class="pbg" src="${cut(d.id, '-bg')}" alt=""><img class="pcut" src="${cut(d.id)}" alt="">` : ''}${sleeve !== null ? `<img class="sv" src="${img(sleeve)}" alt="">` : ''}<div class="sheen"></div></div>`;
   $('#heroes').append(h);
   const at = (p, s, r = 0, z = 0) => `translate(${p.x - w / 2}px,${p.y - w * tb.RATIO / 2}px) perspective(900px) rotateY(${r}deg) rotateZ(${z}deg) scale(${s})`;
-  const small = (c2) => { const p = tb.pos(c2); return (tb.BASE * (p?.s || 0.6) * tb.stage.u) / w; };
+  const small = (c2) => { const p = tb.pos(c2); return (p?.w ? Math.min(p.w, p.h / tb.RATIO * 1.25) : 52) * tb.stage.u / w; };
   const run = (k, ms, easing) => h.animate(k.map((t) => (typeof t === 'string' ? { transform: t } : t)), { duration: T(ms), easing, fill: 'forwards' }).finished;
   return { h, w, at, small, run, go: (a, b, ms, easing = 'cubic-bezier(.2,.85,.25,1)') => run([a, b], ms, easing) };
 }
@@ -323,8 +394,8 @@ async function slam(H, c, mid, pal, hard = 1) {
   tb.ghost(c, false); H.h.remove(); thud(c, pal, hard);
 }
 function thud(c, pal, hard = 1) {
-  const q = screenOf(c), n = tb.node(c), p = tb.pos(c), w = tb.BASE * (p?.s || 0.6) * tb.stage.u; if (!n) return;
-  fx.slam(q.x, q.y, w, w * tb.RATIO, pal, hard); shake(3 + hard * 4);
+  const q = screenOf(c), n = tb.node(c), p = tb.pos(c), u = tb.stage.u; if (!n || !p) return;
+  fx.slam(q.x, q.y, p.w * u, p.h * u, pal, hard); shake(3 + hard * 4);
   for (const m of document.querySelectorAll(`#table .card[data-zone="${n.dataset.zone}"]`)) { if (m === n) continue; const a = screenOf(+m.dataset.c), dx = Math.sign(a.x - q.x), f = Math.max(0, 1 - Math.abs(a.x - q.x) / 260); $('.in', m).animate([{ transform: 'none' }, { transform: `translate(${dx * 9 * f}px,${-16 * f}px) rotate(${dx * 4 * f}deg)` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); }
   $('.in', n).animate([{ transform: 'scale(1.06,.9)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,1.8,.4,1)' });
 }
@@ -333,12 +404,12 @@ async function showVen(e, s) {
   const { c, p, paid } = e, d = CARD[c], pal = fx.palOf(d), mid = center(), from = dropAt?.c === c ? dropAt : screenOf(c);
   const big = (d.fam === 'dieu' || d.fam === 'titan') && hasCut(c); dropAt = null;
   const src = paid.map((x) => ({ from: p ? tb.handPos(1) : screenOf(x), el: CARD[x].el }));
-  const k0 = tb.BASE * tb.stage.u, H = hero(c);
+  const H = hero(c), k0 = H.small(c);
   say(`${who(p)} ${p ? 'vénère' : 'vénérez'} ${d.name}`, p);
   dim(true); const pre = Promise.all([loaded(img(c, 'lg'), 500), hasCut(c) ? loaded(cut(d.id), 700) : 0]);
   tb.ghost(c, true); const nd = tb.node(c); if (nd) nd.style.opacity = 0;
   const stay = tb.render(s, { d: 380 }); tb.ghost(c, true); const n2 = tb.node(c); if (n2) { n2.style.opacity = ''; n2.classList.add('ghost'); }
-  await H.run([H.at(from, k0 / H.w), H.at({ x: (from.x + mid.x) / 2, y: Math.min(from.y, mid.y) - 20 }, 0.9, from.x > mid.x ? -26 : 26), H.at(mid, 1)], 400, 'cubic-bezier(.3,.7,.3,1)');
+  await H.run([H.at(from, k0), H.at({ x: (from.x + mid.x) / 2, y: Math.min(from.y, mid.y) - 20 }, 0.9, from.x > mid.x ? -26 : 26), H.at(mid, 1)], 400, 'cubic-bezier(.3,.7,.3,1)');
   if (src.length) { const t = fx.pay(src, mid, 0.56); H.h.classList.add('charge'); await wait(t * 1000 * 0.96); H.h.classList.remove('charge'); }
   await pre;
   const hold = p ? (big ? 1700 : 1250) : big ? 1350 : 640, text = p || big ? d.text : '';
@@ -358,11 +429,11 @@ async function showVen(e, s) {
 async function showSleeve(e, s) {
   const { c, on, p } = e, d = CARD[c], mid = center(), A = hero(on), B = hero(c), pal = fx.PAL[EP[d.el]];
   say(`${who(p)} ${p ? 'sleeve' : 'sleevez'} ${CARD[on].name} avec ${d.name}`, p); dropAt = null;
-  const fa = screenOf(on), fb = screenOf(c), up = { x: mid.x, y: mid.y - A.w * 1.75 };
+  const fa = screenOf(on), fb = screenOf(c), kb = B.small(c), up = { x: mid.x, y: mid.y - A.w * 1.75 };
   dim(true); tb.node(on)?.classList.add('ghost'); const n = tb.node(c); if (n) n.style.opacity = 0;
   tb.render(s, { d: 300 }); tb.node(on)?.classList.add('ghost'); n?.classList.add('gone');
   B.h.style.zIndex = 2;
-  await Promise.all([A.go(A.at(fa, A.small(on)), A.at(mid, 1), 400), B.run([B.at(fb, (tb.BASE * tb.Z.ms * tb.stage.u) / B.w), B.at(up, 1.02, 180), B.at(up, 1.02, 360)], 560, 'cubic-bezier(.3,.7,.3,1)')]);
+  await Promise.all([A.go(A.at(fa, A.small(on)), A.at(mid, 1), 400), B.run([B.at(fb, kb), B.at(up, 1.02, 180), B.at(up, 1.02, 360)], 560, 'cubic-bezier(.3,.7,.3,1)')]);
   B.h.classList.remove('glass');
   await B.go(B.at(up, 1.02, 360), B.at(mid, 1, 360), 300, 'cubic-bezier(.7,0,.9,.6)');
   A.h.classList.add('hit'); B.h.classList.add('hit'); fx.hitstop(70); fx.blot(mid.x, mid.y, pal, A.w * 1.25, 1.5); fx.sealed(mid.x, mid.y, pal, A.w * 1.05); shake(9);
@@ -408,7 +479,7 @@ async function play(e, s) {
       const q = screenOf(e.c), by = CARD[e.by], a = tb.node(e.by) ? screenOf(e.by) : center();
       say(`${by.name} défausse ${name}`, 1 - Math.max(0, p));
       tb.node(e.c)?.classList.add('marked'); await wait(300);
-      fx.strike(a, q, by); inkFlash(70); fx.hitstop(80); buzz(40); await wait(130); const nk = tb.node(e.c); if (nk && !['titan', 'sleeve'].includes(by.fam) && fx.burn(nk.getBoundingClientRect(), $('img', nk), fx.palOf(by))) { nk.classList.add('gone'); nk.style.opacity = 0; } else tb.shatter(e.c); shake(12); pop(name, { x: q.x, y: q.y - 46 }, 'minus'); await wait(420); await tb.render(s, { d: 260 }); hud(s); break;
+      fx.strike(a, q, by); inkFlash(70); fx.hitstop(80); buzz(40); await wait(130); const nk = tb.node(e.c); if (nk && !['titan', 'sleeve'].includes(by.fam) && fx.burn(tb.fullRect(e.c), $('.all', nk), fx.palOf(by))) { nk.classList.add('gone'); nk.style.opacity = 0; } else tb.shatter(e.c); shake(12); pop(name, { x: q.x, y: q.y - 46 }, 'minus'); await wait(420); await tb.render(s, { d: 260 }); hud(s); break;
     }
     case 'steal': {
       const q = screenOf(e.c); say(`${who(1 - e.from)} ${e.from ? 'prenez' : 'prend'} ${name}`, 1 - e.from);
@@ -430,7 +501,7 @@ async function play(e, s) {
     case 'skip': { const q = p ? { x: innerWidth / 2, y: innerHeight * 0.2 } : { x: innerWidth / 2, y: innerHeight * 0.74 }; pop('<img src="assets/cards/sm/sablier.webp" alt=""><span>Passe son prochain tour</span>', q, 'glasspop', 1200); hud(s); say(`${who(p)} ${p ? 'passera' : 'passerez'} un tour`, p); await wait(900); break; }
     case 'skipped': say(`${who(p)} ${p ? 'passe' : 'passez'} ce tour`, p); await banner(`<img src="assets/cards/sm/sablier.webp" alt="">${who(p)} ${p ? 'passe' : 'passez'} ce tour`, 'foe', 900); hud(s); break;
     case 'flush': {
-      const q = e.which === 'M' ? { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.myth.y + 60 }).y } : { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.elem.y + tb.Z.elem.h / 2 }).y };
+      const q = e.which === 'M' ? { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.myth.y + tb.Z.myth.h }).y } : { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.elem.y + tb.Z.elem.h / 2 }).y };
       say(`La rivière ${e.which === 'M' ? 'Mythologie' : 'Éléments'} est remplacée`, -1); fx.shock(q.x, q.y, fx.PAL.or, 260, 0.6); fx.gusts(fx.PAL.sable, 14, q.y - 70, q.y + 70); shake(6); tb.render(s, { d: 420 }); await wait(460); break;
     }
     case 'stuck': toast('Plus personne ne peut payer : la rivière est renouvelée.'); await wait(700); break;
@@ -463,39 +534,26 @@ function finale() {
   const gone = () => { document.body.classList.remove('ending'); fx.clearAll(); d.remove(); };
   $('#f-again').onclick = () => { gone(); if (taught) { home(); setup(); return; } start(newGame(seed(), { len: opts.len, replay: opts.replay }), level, true); };
   $('#f-home').onclick = () => { gone(); home(); };
-  $('#f-board').onclick = () => (taught ? rules() : realm(0));
+  $('#f-board').onclick = () => (taught ? rules() : zone('bM'));
 }
 const seed = () => (Math.random() * 2 ** 31) | 0;
 
 // ---------- Panneaux ----------
-function realm(p) {
-  const pl = G.p[p], n = pips(pl), o = pips(G.p[1 - p]), sc = score(G, p), box = el('realm');
-  const fams = ['dieu', 'titan', 'heros', 'creature', 'legende', 'domaine', 'site', 'divin', 'event'];
-  const cards = pl.board.slice().sort((x, y) => fams.indexOf(CARD[x.c].fam) - fams.indexOf(CARD[y.c].fam));
-  box.innerHTML = `<div class="tabs"><button class="${p ? '' : 'on'}" data-p="0">Vous</button><button class="${p ? 'on' : ''}" data-p="1">${who(1)}</button></div>
-    <div class="maj">${[0, 1, 2, 3, 4].map((e) => `<span class="${n[e] > o[e] ? 'lead' : ''}">${medal(e)}<b>${n[e]}</b><small>contre ${o[e]}</small></span>`).join('')}</div>
-    <p class="sub">Si la partie s’arrêtait maintenant : <b>${sc.total} Drachmes</b>${sc.domPts ? `, dont ${sc.domPts} de Domaines` : ''}${sc.slPts ? `, ${sc.slPts} de sleeves divines` : ''}${p === 0 && sc.poison ? ', 20 de Poisons' : ''}.</p>
-    ${cards.length ? `<div class="grid">${cards.map((b) => tile(b.c, { sleeve: b.s, label: b.g !== null && b.g !== undefined ? `Protège ${CARD[b.g].name}` : '' })).join('')}</div>` : '<p class="sub">Aucune carte vénérée pour l’instant.</p>'}`;
-  const sh = sheet(p ? `Royaume de ${who(1)}` : 'Votre royaume', box);
-  box.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { sh.close(); realm(+b.dataset.p); }; });
-  box.querySelectorAll('.tile').forEach((t) => { t.onclick = () => {
-    const c = +t.dataset.c, b = pl.board.find((x) => x.c === c), mine = p === 0 && !busy && actor(G) === 0 && !G.pend && !G.over;
-    inspect(c, { sleeve: b.s, actions: CARD[c].guard && mine && guardable(pl).length > 1 ? [{ label: 'Changer la protection', fn: async () => {
-      const on = await pick({ title: CARD[c].name, sub: 'Quel Allié protéger ?', cards: guardable(pl).map((x) => ({ c: x.c, sleeve: x.s })), ok: 'Protéger', skip: 'Annuler' });
-      if (on !== null && setGuard(G, 0, c, on)) { saveGame(G, level); tb.render(G, { d: 0 }); refreshHi(); sh.close(); realm(0); }
-    } }] : [] });
-  }; });
+/** Toucher une vignette l'ouvre en grand ; on balaie pour voir les suivantes. */
+function browse(b) {
+  const l = [...b.querySelectorAll('.tile')].map((t) => +t.dataset.c), go = (i) => inspect(l[i], l.length > 1 ? { nav: (k) => go((i + k + l.length) % l.length) } : {});
+  b.querySelectorAll('.tile').forEach((t, i) => { t.onclick = () => go(i); });
 }
 function discard() {
   const b = el('', G.xM.length ? `<div class="grid">${G.xM.slice().reverse().map((c) => tile(c)).join('')}</div>` : '<p class="sub">La défausse Mythologie est vide.</p>');
-  sheet('Défausse Mythologie', b); b.querySelectorAll('.tile').forEach((t) => { t.onclick = () => inspect(+t.dataset.c); });
+  sheet('Défausse Mythologie', b); browse(b);
 }
 function menu() {
   const b = el('choose'), sh = sheet('Pause', b), add = (l, f, c = '') => { const x = el(`btn wide ${c}`, l, 'button'); x.onclick = () => { sh.close(); f(); }; b.append(x); };
-  add('Reprendre', () => {}, 'gold'); add('Historique', history); add('Règles', rules); add('Options', options); add(tour < 0 ? 'Tutoriel' : 'Recommencer le tutoriel', learn);
+  add('Reprendre', () => {}, 'gold'); add('Historique', journal); add('Règles', rules); add('Options', options); add(tour < 0 ? 'Tutoriel' : 'Recommencer le tutoriel', learn);
   add(tour < 0 ? 'Quitter vers l’accueil' : 'Quitter le tutoriel', home, 'ghostbtn');
 }
-function history() { sheet('Historique', `<ol class="log">${logs.slice().reverse().map((l) => `<li class="p${l.p}">${l.t}</li>`).join('') || '<li>Rien pour l’instant.</li>'}</ol>`); }
+function journal() { sheet('Historique', `<ol class="log">${logs.slice().reverse().map((l) => `<li class="p${l.p}">${l.t}</li>`).join('') || '<li>Rien pour l’instant.</li>'}</ol>`); }
 function rules() {
   const tabs = [['Règles', RULES], ['Lire une carte', READ], ['Symboles', SYMBOLS]];
   const b = el('', `<div class="tabs">${tabs.map(([n], i) => `<button data-i="${i}">${n}</button>`).join('')}</div><div class="rules"></div>`), sh = sheet('Règles du jeu', b, { cls: 'parch tall' });
@@ -514,7 +572,7 @@ function collection() {
   const groups = [['dieu', 'Dieux'], ['heros', 'Héros'], ['creature', 'Créatures'], ['legende', 'Légendes'], ['titan', 'Titans'], ['domaine', 'Domaines'], ['site', 'Cités'], ['divin', 'Éléments divins'], ['poison', 'Poisons'], ['event', 'Événements'], ['sleeve', 'Sleeves']];
   const seen = new Set(), uniq = [...MYTH, ...SLEEVES].filter((c) => !seen.has(CARD[c].id) && seen.add(CARD[c].id));
   const b = el('coll', `<div class="chips">${groups.map(([f, n], i) => `<button data-f="${f}" class="${i ? '' : 'on'}">${n}</button>`).join('')}</div><div class="grid"></div>`);
-  const show2 = (f) => { b.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('on', x.dataset.f === f)); $('.grid', b).innerHTML = uniq.filter((c) => CARD[c].fam === f).map((c) => tile(c, { label: CARD[c].name })).join(''); b.querySelectorAll('.tile').forEach((t) => { t.onclick = () => inspect(+t.dataset.c); }); };
+  const show2 = (f) => { b.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('on', x.dataset.f === f)); $('.grid', b).innerHTML = uniq.filter((c) => CARD[c].fam === f).map((c) => tile(c, { label: CARD[c].name })).join(''); browse(b); };
   b.querySelectorAll('.chips button').forEach((x) => { x.onclick = () => show2(x.dataset.f); });
   show2('dieu'); sheet('Collection', b, { cls: 'tall' });
 }
@@ -529,7 +587,7 @@ function setup() {
   const b = el('setup');
   const draw = () => {
     b.innerHTML = `<h4>Adversaire</h4><div class="bots">${BOTS.map((x, i) => `<button data-l="${i}" class="${opts.level === i ? 'on' : ''}"><span class="pf"><i style="background-image:url(assets/cards/sm/${x.img}.webp)"></i></span><b>${x.lvl}</b><small>${x.rank}</small></button>`).join('')}</div><p class="sub">${BOTS[opts.level].txt}</p>
-    <h4>Durée</h4><div class="seg">${Object.keys(LENGTHS).map((k) => `<button data-len="${k}" class="${opts.len === k ? 'on' : ''}">${{ courte: 'Courte', normale: 'Normale', complete: 'Complète' }[k]}</button>`).join('')}</div><p class="sub">${{ courte: 'Environ 40 % de la pioche Mythologie.', normale: 'Environ deux tiers de la pioche Mythologie.', complete: 'Toutes les cartes, comme dans le livret.' }[opts.len]}</p><button class="btn gold wide" id="go">Commencer</button>`;
+    <h4>Durée</h4><div class="seg">${Object.keys(LENGTHS).map((k) => `<button data-len="${k}" class="${opts.len === k ? 'on' : ''}">${{ courte: 'Courte', normale: 'Normale', complete: 'Complète' }[k]}</button>`).join('')}</div><p class="sub">${{ courte: 'Environ 40 % de la pioche Mythologie.', normale: 'Environ deux tiers de la pioche Mythologie.', complete: 'Toutes les cartes, comme dans le livret.' }[opts.len]}</p>${loadGame() ? '<p class="sub warn">Votre partie en cours sera remplacée.</p>' : ''}<button class="btn gold wide" id="go">Commencer</button>`;
     b.querySelectorAll('[data-l]').forEach((x) => { x.onclick = () => { opts.level = +x.dataset.l; saveOpts(); draw(); }; });
     b.querySelectorAll('[data-len]').forEach((x) => { x.onclick = () => { opts.len = x.dataset.len; saveOpts(); draw(); }; });
     $('#go', b).onclick = () => { sh.close(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), opts.level, true); };
@@ -538,7 +596,7 @@ function setup() {
 }
 function show(k) { document.body.dataset.screen = k; }
 function home() {
-  unguide(); tour = -1; token++; G = null; closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false); document.body.classList.remove('ending', 'inkflash'); fx.clearAll();
+  unguide(); tour = -1; token++; G = null; $('#focus')?.remove(); closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false); document.body.classList.remove('ending', 'inkflash'); fx.clearAll();
   document.body.classList.remove('moon'); show('home'); fx.setAmbient(AMB.home);
   const g = loadGame(); $('#b-cont').hidden = !g;
   const w = stats.w.reduce((a, b) => a + b, 0), l = stats.l.reduce((a, b) => a + b, 0);
@@ -558,7 +616,10 @@ function boot() {
   fx.init($('#fx'), $('#fxb')); fx.setBoard($('#auras')); applyOpts(); storm(); initWorker(); gestures();
   $('#b-new').onclick = first; $('#b-tuto').onclick = learn; $('#b-coll').onclick = collection; $('#b-rules').onclick = rules; $('#b-opts').onclick = options;
   $('#b-cont').onclick = () => { const g = loadGame(); if (g) start(g.s, g.level); };
-  $('#b-menu').onclick = menu; $('#b-realm').onclick = () => realm(0); $('#opp-face').onclick = () => realm(1);
+  $('#b-menu').onclick = menu; $('#opp-face').onclick = () => zone('bO');
+  new MutationObserver(() => { if ($('#overlay .inspect, #overlay .sheetwrap')) hold(); }).observe($('#overlay'), { childList: true });
+  addEventListener('popstate', () => { back(); if (G || $('#overlay .inspect:not(.out), #overlay .sheetwrap:not(.out)')) hold(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
   addEventListener('resize', () => { if (G) tb.resize(); });
   home();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => setTimeout(() => r.active?.postMessage('warm'), 2500)).catch(() => {});

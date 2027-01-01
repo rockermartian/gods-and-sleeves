@@ -1,20 +1,19 @@
 // Panneaux, aperçu de carte en relief, sélecteurs.
 import { CARD, EL, EL_NAME, FAMILY } from './cards.js';
+import { coverage } from './engine.js';
 import { img, el, T, cut, hasCut } from './table.js';
 
 const $ = (q, r = document) => r.querySelector(q);
 export const medal = (e) => `<img class="md" src="assets/ui/el-${e === 5 ? 'sleeve' : EL[e]}.webp" alt="${EL_NAME[e]}">`;
 export const coinI = (n, k = 'or') => `<span class="ci"><img src="assets/ui/coin-${k}.webp" alt="">${n}</span>`;
 
-export function costHtml(d, have) {
+/** Coût en médaillons. Avec pl, chaque médaillon dit s'il est possédé, payé par une Foudre ou manquant. */
+export function costHtml(d, pl) {
   if (d.fam === 'sleeve') return coinI(d.price, d.price === 5 ? 'argent' : 'bronze');
   if (d.any) return `<span class="any">3 ×</span>${[0, 1, 2, 3].map(medal).join('<i>/</i>')}`;
   if (!d.cost) return '';
-  const out = [], h = have ? have.slice() : null;
-  let jok = h ? h[4] - 0 : 0;
-  d.cost.forEach((n, e) => { for (let i = 0; i < n; i++) { let ok = true; if (h) { if (h[e] > 0) { h[e]--; if (e === 4) jok--; } else ok = false; } out.push([e, ok]); } });
-  if (h) for (const o of out) if (!o[1] && o[0] !== 4 && jok > 0) { jok--; o[1] = 'j'; }
-  return out.map(([e, ok]) => `<span class="pip ${ok === false ? 'miss' : ok === 'j' ? 'jok' : ''}">${medal(e)}</span>`).join('') + (d.coin ? coinI(d.coin, 'bronze') : '');
+  const l = pl ? coverage(pl, d) : d.cost.flatMap((n, e) => Array(n).fill([e, 'own']));
+  return l.map(([e, k]) => `<span class="pip ${k}">${medal(e)}</span>`).join('') + (d.coin ? `<span class="${pl && pl.coins < d.coin ? 'coinmiss' : ''}">${coinI(d.coin)}</span>` : '');
 }
 
 // ---------- Aperçu en relief ----------
@@ -30,7 +29,7 @@ function tilt(box, card) {
   return () => removeEventListener('deviceorientation', gyro);
 }
 /** Affiche une carte en grand. actions : [{label, cls, fn}] */
-export function inspect(c, { sleeve = null, have = null, note = '', actions = [] } = {}) {
+export function inspect(c, { sleeve = null, have = null, note = '', actions = [], nav = null, onclose } = {}) {
   closeInspect?.();
   const d = CARD[c], o = el(`inspect f-${d.fam}`);
   const foil = d.fam === 'dieu' || d.fam === 'titan' || sleeve !== null || d.god;
@@ -40,8 +39,14 @@ export function inspect(c, { sleeve = null, have = null, note = '', actions = []
     <div class="ic">${costHtml(d, have)}${d.val ? `<span class="gain">Rapporte ${coinI(d.val)}</span>` : d.endVal ? `<span class="gain">Fin de partie ${coinI(d.endVal)}</span>` : ''}</div>
     <p>${d.text}</p>${sleeve !== null ? `<p class="sl"><b>${CARD[sleeve].name}.</b> ${CARD[sleeve].text}</p>` : ''}${note ? `<p class="note">${note}</p>` : ''}</div><div class="acts"></div>`;
   const un = tilt(o, $('.big', o));
-  const close = () => { if (closeInspect !== close) return; closeInspect = null; un(); o.classList.add('out'); setTimeout(() => o.remove(), 180); };
+  const close = () => { if (closeInspect !== close) return; closeInspect = null; un(); onclose?.(); o.classList.add('out'); setTimeout(() => o.remove(), 180); };
   closeInspect = close;
+  if (nav) { // balayer, ou toucher une flèche, pour passer à la carte voisine
+    for (const k of [-1, 1]) { const b = el(`nav ${k < 0 ? 'prev' : 'next'}`, '', 'button'); b.setAttribute('aria-label', k < 0 ? 'Carte précédente' : 'Carte suivante'); b.onclick = (e) => { e.stopPropagation(); nav(k); }; o.append(b); }
+    let x0 = null, y0 = 0;
+    o.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; });
+    o.addEventListener('pointerup', (e) => { if (x0 === null) return; const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null; if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.5) nav(dx < 0 ? 1 : -1); });
+  }
   const acts = $('.acts', o);
   for (const a of actions) { const b = el(`btn ${a.cls || ''}`, a.label, 'button'); b.disabled = !!a.off; b.onclick = (e) => { e.stopPropagation(); close(); a.fn?.(); }; acts.append(b); }
   const x = el('btn ghostbtn', 'Fermer', 'button'); x.onclick = (e) => { e.stopPropagation(); close(); }; acts.append(x);
@@ -69,7 +74,7 @@ export const tile = (c, { sleeve = null, label = '', cls = '' } = {}) =>
 export function pick({ title, sub, cards, ok, skip, confirm = true }) {
   return new Promise((res) => {
     const box = el('picker');
-    box.innerHTML = `<p class="sub">${sub}</p><div class="grid">${cards.map((x) => tile(x.c, x)).join('')}</div><div class="acts"></div>`;
+    box.innerHTML = `<p class="sub">${sub}</p><div class="grid ${cards.length < 7 ? 'few' : ''}">${cards.map((x) => tile(x.c, x)).join('')}</div><div class="acts"></div>`;
     const sh = sheet(title, box, { closable: false, cls: 'pickwrap' });
     const acts = $('.acts', box);
     let cur = null;
@@ -80,7 +85,7 @@ export function pick({ title, sub, cards, ok, skip, confirm = true }) {
     see.onclick = () => { sh.root.hidden = true; bar.hidden = false; };
     bar.onclick = () => { sh.root.hidden = false; bar.hidden = true; };
     if (confirm) acts.append(go);
-    if (skip) { const k = el('btn', skip, 'button'); k.onclick = () => end(null); acts.append(k); }
+    if (skip) { const k = el('btn', skip, 'button'); if (skip === 'Annuler') k.dataset.cancel = 1; k.onclick = () => end(null); acts.append(k); }
     acts.append(see);
     box.querySelectorAll('.tile').forEach((t) => {
       let timer;
@@ -101,7 +106,7 @@ export function choose({ title, sub, options, cancel }) {
     const box = el('choose', `<p class="sub">${sub || ''}</p>`);
     const sh = sheet(title, box, { closable: false, cls: 'pickwrap' });
     options.forEach((o) => { const b = el(`btn wide ${o.cls || ''}`, o.label, 'button'); b.onclick = () => { sh.close(); res(o.v); }; box.append(b); });
-    if (cancel) { const b = el('btn ghostbtn', cancel, 'button'); b.onclick = () => { sh.close(); res(null); }; box.append(b); }
+    if (cancel) { const b = el('btn ghostbtn', cancel, 'button'); b.dataset.cancel = 1; b.onclick = () => { sh.close(); res(null); }; box.append(b); }
   });
 }
 

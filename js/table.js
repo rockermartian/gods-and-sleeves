@@ -155,7 +155,7 @@ export function render(s, { d = 380, stagger = 45 } = {}) {
   return wait(d + Math.min(k, 8) * stagger);
 }
 const SIZES = { courte: 0.4, normale: 0.65, complete: 1 };
-const estimate = (s) => Math.round(95 * (SIZES[s.opt.len] ?? 1)) - 4 + 2;
+const estimate = (s) => s.opt.tuto || Math.round(95 * (SIZES[s.opt.len] ?? 1)) - 4 + 2;
 
 function decorate(n, c, p, s) {
   const d = CARD[c], board = p.zone === 'bM' || p.zone === 'bO';

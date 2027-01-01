@@ -11,7 +11,8 @@ Un jeu de cartes mythologique à jouer contre un bot. Rassemblez les éléments,
 - Un bot à trois niveaux : Mortel, Héros, Olympien.
 - Trois durées de partie : courte, normale, complète.
 - Dieux, Titans, héros et créatures, chacun avec sa mise en scène.
-- Une collection pour regarder toutes les cartes en grand, et les règles dans le jeu.
+- Un tutoriel : une courte partie guidée pas à pas, accessible depuis l'accueil.
+- Une collection pour regarder toutes les cartes en grand, et des règles qui expliquent chaque symbole imprimé sur les cartes.
 - Une partie interrompue se reprend là où elle s'était arrêtée.
 
 À chaque tour, une seule action :
@@ -53,6 +54,9 @@ Le jeu est un site statique à chemins relatifs, publié par GitHub Pages depuis
 | `js/gl.js` | Shaders WebGL2 (flammes, vagues, encre, impacts, liserés des cartes jouables) |
 | `js/main.js`, `js/ui.js` | Déroulement de la partie, gestes, panneaux |
 | `tools/build_board.py` | Fabrique la pierre, les cadres de bronze, les plaques et les coups de pinceau |
+| `js/tuto.js`, `js/guide.js` | Scénario du tutoriel, et guide à l'écran |
+| `js/rules.js` | Règles, lecture d'une carte, symboles |
+| `tools/build_symbols.py` | Découpe les symboles imprimés sur les cartes (`assets/sym/`) |
 | `tools/build_cutouts.py` | Détoure les personnages des cartes (`assets/cut/`) |
 | `tools/` | Conversion des images, serveur local, génération du service worker |
 

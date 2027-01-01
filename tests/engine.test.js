@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD, MYTH, ELEMS, SLEEVES, LUNE, KERE, TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE, isElem, costText } from '../js/cards.js';
 import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents } from '../js/engine.js';
+import { scene, STEPS, moves } from '../js/tuto.js';
 import { think, determinize } from '../js/ai.js';
 
 const id = (x) => { const i = CARD.findIndex((d) => d && d.id === x); assert.ok(i >= 0, x); return i; };
@@ -225,4 +226,16 @@ test('le bot joue des coups légaux et ne dépend pas des cartes cachées', () =
   const s = newGame(3), d = determinize(s, 0);
   assert.deepEqual(d.p[0].hand, s.p[0].hand); assert.deepEqual(d.rM, s.rM); assert.equal(d.p[1].hand.length, s.p[1].hand.length);
   assert.equal(all(d).length, all(s).length); assert.equal(actor(d), actor(s));
+});
+
+test('tutoriel : chaque étape est jouable et la partie se termine par une victoire', () => {
+  const s = scene(); let ares = 0;
+  for (const st of STEPS) {
+    const g = st.do || st.foe; if (!g) continue;
+    assert.equal(s.over, null); assert.equal(actor(s), st.foe ? 1 : 0);
+    const l = moves(s, g); assert.ok(l.length, JSON.stringify(g));
+    withEvents((e) => { if (e.t === 'rob') { ares++; assert.equal(CARD[e.cards[0]].el, FEU); } }, () => apply(s, l[l.length - 1]));
+  }
+  assert.equal(ares, 1); assert.equal(s.over.winner, 0);
+  assert.equal(s.over.scores[0].total, 19); assert.equal(s.over.scores[1].total, 10);
 });

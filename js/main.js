@@ -4,8 +4,10 @@ import * as fx from './fx.js';
 import * as tb from './table.js';
 import { inspect, closePreview, sheet, tile, pick, choose, banner, pop, toast, medal } from './ui.js';
 import { opts, stats, saveOpts, saveStats, saveGame, clearGame, loadGame } from './store.js';
-import { RULES } from './rules.js';
+import { RULES, READ, SYMBOLS } from './rules.js';
 import { think } from './ai.js';
+import { scene, STEPS, moves } from './tuto.js';
+import { guide, nbsp, clear as unguide } from './guide.js';
 
 const { T, wait, el, img, cut, hasCut, screenOf, speed } = tb;
 const $ = (q, r = document) => r.querySelector(q);
@@ -14,7 +16,7 @@ export const BOTS = [
   { name: 'Héraclès', lvl: 'Moyen', rank: 'Héros', img: 'heros-heracles', txt: 'Il vise les bonnes cartes et sait quand vous attaquer.' },
   { name: 'Zeus', lvl: 'Difficile', rank: 'Olympien', img: 'dieu-zeus', txt: 'Il anticipe plusieurs tours et ne laisse rien passer.' },
 ];
-let dropAt = null;
+let dropAt = null, tour = -1; // tour : étape du tutoriel, -1 hors tutoriel
 let G = null, level = 1, busy = true, token = 0, logs = [], shown = [0, 0], worker = null, jobs = new Map(), jobId = 0;
 const say = (t, p) => { logs.push({ t, p }); if (logs.length > 120) logs.shift(); };
 const who = (p) => (p ? BOTS[level].name : 'Vous');
@@ -44,8 +46,8 @@ async function botMove(s) {
 }
 
 // ---------- Déroulement ----------
-function start(s, lvl, fresh = false) {
-  G = s; level = lvl; token++; logs = []; shown = [s.p[0].coins, s.p[1].coins];
+function start(s, lvl, fresh = false, lesson = false) {
+  unguide(); tour = lesson ? 0 : -1; G = s; level = lvl; token++; logs = []; shown = [s.p[0].coins, s.p[1].coins];
   document.body.classList.toggle('moon', s.moon);
   show('game');
   $('#opp-name').innerHTML = `${BOTS[level].name}<small>${BOTS[level].lvl}</small>`;
@@ -55,7 +57,7 @@ function start(s, lvl, fresh = false) {
   busy = true;
   const k = token;
   hud(G);
-  (fresh ? versus() : Promise.resolve()).then(() => (k === token ? tb.render(G, { d: 520, stagger: 60 }) : 0)).then(async () => { if (k !== token) return; hud(G); await banner(G.turn ? `${who(1)} commence` : 'À vous de jouer', G.turn ? 'foe' : '', 700); next(k); });
+  (fresh ? versus() : Promise.resolve()).then(() => (k === token ? tb.render(G, { d: 520, stagger: 60 }) : 0)).then(async () => { if (k !== token) return; hud(G); await banner(lesson ? 'Tutoriel' : G.turn ? `${who(1)} commence` : 'À vous de jouer', G.turn ? 'foe' : '', 700); next(k); });
 }
 const AMB = {
   home: { rate: 16, pal: [fx.PAL.feu, fx.PAL.or, fx.PAL.zeus] }, game: { rate: 4, pal: [fx.PAL.or, fx.PAL.azur, fx.PAL.or] }, moon: { rate: 14, pal: [fx.PAL.titan, fx.PAL.feu, fx.PAL.sang] },
@@ -72,9 +74,9 @@ async function versus() {
 
 async function step(m) {
   const k = token, evs = [];
-  busy = true; hint(''); tb.highlight(G, null); closePreview();
+  unguide(); busy = true; hint(''); tb.highlight(G, null); closePreview();
   withEvents((e, s) => { evs.push([e, clone(s)]); }, () => apply(G, m));
-  if (G.over) clearGame(); else saveGame(G, level);
+  if (tour < 0) { if (G.over) clearGame(); else saveGame(G, level); }
   for (const [e, s] of evs) { if (k !== token) return; s.opt = G.opt; await play(e, s); }
   if (k !== token) return;
   speed.k = opts.fast ? 0.55 : 1;
@@ -84,6 +86,7 @@ async function step(m) {
 async function next(k) {
   if (k !== token) return;
   if (G.over) { finale(); return; }
+  if (tour >= 0) { lesson(k); return; }
   if (actor(G) === 1) {
     hint(`${who(1)} réfléchit…`, 'foe'); $('#stage').dataset.turn = '1';
     const t0 = performance.now(), m = await botMove(G);
@@ -96,6 +99,21 @@ async function next(k) {
   prompt();
 }
 
+// ---------- Tutoriel ----------
+/** Joue l'étape suivante : explication, geste attendu du joueur, ou coup d'Ulysse. */
+async function lesson(k) {
+  const n = tour++, st = STEPS[n], talk = STEPS.filter((x) => !x.foe), at = talk.indexOf(st) + 1;
+  if (st.foe) {
+    hint(`${who(1)} réfléchit…`, 'foe'); $('#stage').dataset.turn = '1'; await wait(G.pend ? 250 : 650);
+    if (k === token) step(moves(G, st.foe)[0]);
+    return;
+  }
+  $('#stage').dataset.turn = '0'; hint('');
+  if (!st.do) { await guide(st, at, talk.length); if (k === token) lesson(k); return; }
+  prompt(); hint(''); guide(st, at, talk.length, moves(G, st.do));
+}
+const learn = () => { opts.seen = true; saveOpts(); start(scene(), 0, false, true); };
+
 // ---------- Décisions du joueur ----------
 const srcName = () => (G.pend?.c !== undefined ? CARD[G.pend.c].name : '');
 async function prompt() {
@@ -106,7 +124,6 @@ async function prompt() {
     if (l[0].t === 'pass') { step(l[0]); return; }
     tb.highlight(G, true);
     hint(G.acts > 1 ? 'Encore une action !' : 'Piochez, vénérez ou sleevez', 'go');
-    if (!opts.seen) { opts.seen = true; saveOpts(); coach(); }
     return;
   }
   const set = new Set(choices(G));
@@ -429,23 +446,24 @@ async function play(e, s) {
 // ---------- Fin de partie ----------
 function finale() {
   const k = token, { scores: [a, b], winner } = G.over, win = winner === 0;
-  if (winner >= 0) { (win ? stats.w : stats.l)[level]++; if (win) stats.best = Math.max(stats.best, a.total); saveStats(); }
+  const taught = tour >= 0;
+  if (winner >= 0 && !taught) { (win ? stats.w : stats.l)[level]++; if (win) stats.best = Math.max(stats.best, a.total); saveStats(); }
   const row = (t, x, y) => `<tr><th>${t}</th><td>${x}</td><td>${y}</td></tr>`;
   const rank = { dieu: 3, titan: 2, creature: 1, heros: 1.5 }, best = G.p[0].board.filter((x) => hasCut(x.c)).sort((x, y) => (rank[CARD[y.c].fam] + (y.s !== null ? 2 : 0)) - (rank[CARD[x.c].fam] + (x.s !== null ? 2 : 0)))[0];
   const star = win && best ? CARD[best.c] : null, face = star ? star.id : win ? 'dieu-zeus' : BOTS[level].img;
   const title = win ? 'Victoire' : winner < 0 ? 'Égalité' : 'Défaite';
-  const d = skin(el(`finale ${win ? 'win' : winner < 0 ? 'draw' : 'loss'}`, `<img class="face" src="${cut(face)}" alt=""><div class="fin"><div class="cap"><i class="stroke"></i><h2>${letters(title)}</h2></div><p>${win ? (star ? `${star.name} vous accorde sa faveur.` : 'Vous êtes le favori des dieux.') : winner < 0 ? 'Les dieux n’ont pas tranché.' : `${who(1)} a gagné la faveur des dieux.`}</p>
+  const d = skin(el(`finale ${win ? 'win' : winner < 0 ? 'draw' : 'loss'}`, `<img class="face" src="${cut(face)}" alt=""><div class="fin"><div class="cap"><i class="stroke"></i><h2>${letters(title)}</h2></div><p>${taught ? 'Vous savez jouer ! Incendie vous a donné 10 Drachmes au décompte. Poisons et sleeves divines peuvent aussi faire basculer la fin : tout est dans les Règles.' : win ? (star ? `${star.name} vous accorde sa faveur.` : 'Vous êtes le favori des dieux.') : winner < 0 ? 'Les dieux n’ont pas tranché.' : `${who(1)} a gagné la faveur des dieux.`}</p>
     <table><tr><td></td><th>Vous</th><th>${who(1)}</th></tr>${row('Drachmes', a.coins, b.coins)}${row('Domaines', `+${a.domPts}`, `+${b.domPts}`)}${row('Sleeves divines', `+${a.slPts}`, `+${b.slPts}`)}${row('Poisons', `+${a.poison}`, `+${b.poison}`)}
-    <tr class="tot"><th>Total</th><td>${a.total}</td><td>${b.total}</td></tr></table><div class="acts"><button class="btn gold" id="f-again">Rejouer</button><button class="btn" id="f-board">Voir les royaumes</button><button class="btn ghostbtn" id="f-home">Accueil</button></div></div>`), win ? (star ? fx.palOf(star) : fx.PAL.or) : fx.PAL.sang);
+    <tr class="tot"><th>Total</th><td>${a.total}</td><td>${b.total}</td></tr></table><div class="acts"><button class="btn gold" id="f-again">${taught ? 'Jouer une vraie partie' : 'Rejouer'}</button><button class="btn" id="f-board">${taught ? 'Lire les règles' : 'Voir les royaumes'}</button><button class="btn ghostbtn" id="f-home">Accueil</button></div></div>`), win ? (star ? fx.palOf(star) : fx.PAL.or) : fx.PAL.sang);
   document.body.classList.add('ending'); $('#heroes').append(d);
   const roll = (n, v, t0) => setTimeout(() => { const s0 = performance.now(), f = (t) => { const q = Math.min(1, (t - s0) / 900); n.textContent = Math.round(v * (1 - (1 - q) ** 3)); if (q < 1) requestAnimationFrame(f); else if (k === token) { const r = n.getBoundingClientRect(); fx.shock(r.x + r.width / 2, r.y + r.height / 2, fx.PAL.or, 60, 0.4); } }; requestAnimationFrame(f); }, t0);
   const tot = d.querySelectorAll('.tot td'); [a.total, b.total].forEach((v, i) => { tot[i].textContent = '0'; roll(tot[i], v, 1250 + i * 250); });
   d.querySelectorAll('tr').forEach((r, i) => { r.style.animationDelay = `${0.35 + i * 0.16}s`; });
   if (win) fx.victory(star ? fx.palOf(star) : fx.PAL.or); else if (winner === 1) fx.defeat();
   const gone = () => { document.body.classList.remove('ending'); fx.clearAll(); d.remove(); };
-  $('#f-again').onclick = () => { gone(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), level, true); };
+  $('#f-again').onclick = () => { gone(); if (taught) { home(); setup(); return; } start(newGame(seed(), { len: opts.len, replay: opts.replay }), level, true); };
   $('#f-home').onclick = () => { gone(); home(); };
-  $('#f-board').onclick = () => realm(0);
+  $('#f-board').onclick = () => (taught ? rules() : realm(0));
 }
 const seed = () => (Math.random() * 2 ** 31) | 0;
 
@@ -474,10 +492,16 @@ function discard() {
 }
 function menu() {
   const b = el('choose'), sh = sheet('Pause', b), add = (l, f, c = '') => { const x = el(`btn wide ${c}`, l, 'button'); x.onclick = () => { sh.close(); f(); }; b.append(x); };
-  add('Reprendre', () => {}, 'gold'); add('Historique', history); add('Règles', rules); add('Options', options); add('Quitter vers l’accueil', home, 'ghostbtn');
+  add('Reprendre', () => {}, 'gold'); add('Historique', history); add('Règles', rules); add('Options', options); add(tour < 0 ? 'Tutoriel' : 'Recommencer le tutoriel', learn);
+  add(tour < 0 ? 'Quitter vers l’accueil' : 'Quitter le tutoriel', home, 'ghostbtn');
 }
 function history() { sheet('Historique', `<ol class="log">${logs.slice().reverse().map((l) => `<li class="p${l.p}">${l.t}</li>`).join('') || '<li>Rien pour l’instant.</li>'}</ol>`); }
-function rules() { sheet('Règles du jeu', `<div class="rules">${RULES}</div>`, { cls: 'parch' }); }
+function rules() {
+  const tabs = [['Règles', RULES], ['Lire une carte', READ], ['Symboles', SYMBOLS]];
+  const b = el('', `<div class="tabs">${tabs.map(([n], i) => `<button data-i="${i}">${n}</button>`).join('')}</div><div class="rules"></div>`), sh = sheet('Règles du jeu', b, { cls: 'parch tall' });
+  const open = (i) => { $('.rules', b).innerHTML = nbsp(tabs[i][1]); b.querySelectorAll('.tabs button').forEach((x, j) => x.classList.toggle('on', i === j)); sh.body.scrollTop = 0; };
+  b.querySelectorAll('.tabs button').forEach((x) => { x.onclick = () => open(+x.dataset.i); }); open(0);
+}
 function options() {
   const O = [['fast', 'Animations rapides', 'Réduit la durée des mises en scène.'], ['low', 'Effets allégés', 'Moins de particules, sans secousses : utile sur un téléphone ancien.'], ['flash', 'Images d’impact', 'Éclairs et flashs très brefs aux moments forts. À couper en cas de sensibilité à la lumière.'], ['vibrate', 'Vibrations', 'Sur les appareils compatibles.'],
     ['replay', 'Variante « Rejouez »', 'Lion de Némée, Andromède, Cassandre et Biche de Cérynie donnent une action, comme leur pictogramme. Par défaut, le texte de la carte fait foi. S’applique à la prochaine partie.']];
@@ -494,8 +518,12 @@ function collection() {
   b.querySelectorAll('.chips button').forEach((x) => { x.onclick = () => show2(x.dataset.f); });
   show2('dieu'); sheet('Collection', b, { cls: 'tall' });
 }
-function coach() {
-  sheet('Votre premier tour', `<div class="rules dark"><p>Vous faites <b>une seule action</b> par tour :</p><ul><li><b>Piocher</b> : touchez un élément de la rivière, puis un second. Une Foudre ou une Sleeve bonus compte pour toute l’action.</li><li><b>Vénérer</b> : touchez une carte entourée d’or, ou glissez-la vers votre jeu.</li><li><b>Sleever</b> : payez une sleeve en Drachmes pour protéger un de vos personnages.</li></ul><p>Maintenez le doigt sur une carte pour la lire en grand. Le joueur qui a le plus de Drachmes quand la Kère du Chaos apparaît gagne.</p></div>`);
+/** Première partie : propose d'apprendre en jouant. */
+async function first() {
+  if (opts.seen) { setup(); return; }
+  const v = await choose({ title: 'Première partie ?', sub: 'Hermès peut vous apprendre le jeu en une courte partie guidée.', options: [{ v: 1, label: 'Apprendre en jouant', cls: 'gold' }, { v: 0, label: 'Je connais les règles' }], cancel: 'Annuler' });
+  if (v === null) return;
+  if (v) learn(); else { opts.seen = true; saveOpts(); setup(); }
 }
 function setup() {
   const b = el('setup');
@@ -510,7 +538,7 @@ function setup() {
 }
 function show(k) { document.body.dataset.screen = k; }
 function home() {
-  token++; G = null; closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false); document.body.classList.remove('ending', 'inkflash'); fx.clearAll();
+  unguide(); tour = -1; token++; G = null; closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false); document.body.classList.remove('ending', 'inkflash'); fx.clearAll();
   document.body.classList.remove('moon'); show('home'); fx.setAmbient(AMB.home);
   const g = loadGame(); $('#b-cont').hidden = !g;
   const w = stats.w.reduce((a, b) => a + b, 0), l = stats.l.reduce((a, b) => a + b, 0);
@@ -528,7 +556,7 @@ function storm() {
 // ---------- Démarrage ----------
 function boot() {
   fx.init($('#fx'), $('#fxb')); fx.setBoard($('#auras')); applyOpts(); storm(); initWorker(); gestures();
-  $('#b-new').onclick = setup; $('#b-coll').onclick = collection; $('#b-rules').onclick = rules; $('#b-opts').onclick = options;
+  $('#b-new').onclick = first; $('#b-tuto').onclick = learn; $('#b-coll').onclick = collection; $('#b-rules').onclick = rules; $('#b-opts').onclick = options;
   $('#b-cont').onclick = () => { const g = loadGame(); if (g) start(g.s, g.level); };
   $('#b-menu').onclick = menu; $('#b-realm').onclick = () => realm(0); $('#opp-face').onclick = () => realm(1);
   addEventListener('resize', () => { if (G) tb.resize(); });

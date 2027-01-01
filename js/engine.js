@@ -131,6 +131,18 @@ export function payment(pl, d, any = null) {
   return out;
 }
 
+/** Détail d'un coût pour l'affichage : chaque élément est possédé (own), payé par une Foudre (jok) ou manquant (miss). */
+export function coverage(pl, d) {
+  const perm = [0, 0, 0, 0, 0], have = [0, 0, 0, 0, 0], out = [];
+  for (const b of pl.board) if (CARD[b.c].fam === 'divin') perm[CARD[b.c].el]++;
+  for (const c of pl.hand) if (isElem(c) && CARD[c].el <= FOUDRE) have[CARD[c].el]++;
+  const take = (a, e) => (a[e] > 0 ? (a[e]--, true) : false);
+  // la Foudre du coût passe avant ses usages de joker, et la Foudre Divine n'en est jamais un
+  for (let e = FOUDRE; e >= 0; e--) for (let i = 0; i < d.cost[e]; i++) out.push([e, take(perm, e) || take(have, e) ? 'own' : 'miss']);
+  for (const o of out) if (o[1] === 'miss' && o[0] !== FOUDRE && take(have, FOUDRE)) o[1] = 'jok';
+  return out.reverse();
+}
+
 // ---------- Protections ----------
 /** La carte b du joueur pl est-elle à l'abri d'une attaque de la famille fam ? */
 export function shielded(pl, b, fam) {

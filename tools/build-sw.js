@@ -8,11 +8,11 @@ const h = createHash('sha256'); all.forEach((f) => h.update(f).update(readFileSy
 const big = (f) => f.includes('/lg/') || f.includes('/cut/');
 const core = ['./', ...all.filter((f) => !big(f))], lg = all.filter(big);
 writeFileSync('sw.js', `// Fichier généré par tools/build-sw.js : ne pas modifier à la main.
-const V = 'gs-${h.digest('hex').slice(0, 12)}';
+const P = 'gs-', V = P + '${h.digest('hex').slice(0, 12)}';
 const CORE = ${JSON.stringify(core)};
 const LARGE = ${JSON.stringify(lg)};
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
-self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('gs-') && x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith(P) && x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
 // les grandes images arrivent après le premier affichage, pour un jeu entièrement hors ligne
 self.addEventListener('message', (e) => { if (e.data === 'warm') e.waitUntil(caches.open(V).then(async (c) => { for (const u of LARGE) if (!(await c.match(u))) await c.add(u).catch(() => {}); })); });
 self.addEventListener('fetch', (e) => {

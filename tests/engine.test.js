@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD, MYTH, ELEMS, SLEEVES, LUNE, KERE, TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE, isElem, costText } from '../js/cards.js';
-import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents } from '../js/engine.js';
+import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents, coverage } from '../js/engine.js';
 import { scene, STEPS, moves } from '../js/tuto.js';
 import { think, determinize } from '../js/ai.js';
 
@@ -32,8 +32,9 @@ const ven = (s, x, extra = {}) => apply(s, { t: 'ven', c: id(x), ...extra });
 const has = (p, x) => p.board.some((b) => b.c === id(x));
 const els = (p) => p.hand.filter(isElem).map((c) => CARD[c].el).sort();
 
-test('composition : 97 Mythologie, 164 Éléments, 30 Sleeves', () => {
-  assert.deepEqual([MYTH.length, ELEMS.length, SLEEVES.length], [97, 164, 30]);
+test('composition : 97 Mythologie, 168 Éléments dont 20 Foudres, 30 Sleeves', () => {
+  assert.deepEqual([MYTH.length, ELEMS.length, SLEEVES.length], [97, 168, 30]);
+  assert.deepEqual([TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE].map((e) => ELEMS.filter((c) => CARD[c].el === e).length), [36, 36, 36, 36, 20, 4]);
   assert.equal(costText(CARD[id('dieu-zeus')]), '1 Terre + 1 Eau + 1 Air + 1 Feu + 1 Foudre');
 });
 test('mise en place : Lune au-dessus du dernier quart, Kère dedans', () => {
@@ -238,4 +239,37 @@ test('tutoriel : chaque étape est jouable et la partie se termine par une victo
   }
   assert.equal(ares, 1); assert.equal(s.over.winner, 0);
   assert.equal(s.over.scores[0].total, 19); assert.equal(s.over.scores[1].total, 10);
+});
+
+test('les médaillons affichés disent vrai : aucun manquant si et seulement si la carte est payable', () => {
+  for (let g = 0; g < 40; g++) {
+    const s = newGame(g * 31 + 5, { len: 'courte' });
+    for (let n = 0; n < 400 && !s.over; n++) {
+      const l = legal(s);
+      if (!s.pend) for (const c of s.rM) {
+        const d = CARD[c]; if (c === null || d.any || !d.cost) continue;
+        const pl = s.p[actor(s)], v = coverage(pl, d);
+        assert.equal(v.length, d.cost.reduce((a, b) => a + b, 0), d.name);
+        assert.equal(!v.some((x) => x[1] === 'miss') && pl.coins >= (d.coin || 0), !!payment(pl, d), d.name);
+      }
+      apply(s, l[(g * 17 + n * 7) % l.length]);
+    }
+  }
+});
+test('la Foudre Divine ne sert jamais de joker dans l’affichage du coût', () => {
+  const s = newGame(1, {}), pl = s.p[0];
+  pl.hand = []; pl.board = [{ c: id('element-divin-foudre'), s: null, g: null }];
+  assert.ok(coverage(pl, CARD[id('heros-griffon')]).every((x) => x[1] === 'miss'));
+  pl.hand = [ELEMS.find((c) => CARD[c].el === FOUDRE)];
+  assert.equal(coverage(pl, CARD[id('heros-griffon')])[0][1], 'jok');
+});
+
+test('sauvegardes de l’ancienne adresse /v2/ : reprises une fois, sans écraser la partie en cours', async () => {
+  const { adopt } = await import('../js/store.js');
+  const box = (o) => { const m = new Map(Object.entries(o)); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+  const st = (n) => JSON.stringify({ w: [n, 0, 0], l: [0, 0, 0], best: 0 });
+  const a = box({ 'gs2.opts': 'o2', 'gs.opts': 'o1', 'gs2.stats': st(3), 'gs.stats': st(2), 'gs2.game': 'g2' }); adopt(a);
+  assert.deepEqual(Object.fromEntries(a.m), { 'gs.opts': 'o2', 'gs.stats': st(3), 'gs.game': 'g2' });
+  const b = box({ 'gs.opts': 'o1', 'gs2.stats': st(1), 'gs.stats': st(5), 'gs2.game': 'g2', 'gs.game': 'g1' }); adopt(b);
+  assert.deepEqual(Object.fromEntries(b.m), { 'gs.opts': 'o1', 'gs.stats': st(5), 'gs.game': 'g1' });
 });

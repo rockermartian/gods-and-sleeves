@@ -10,6 +10,7 @@ Un jeu de cartes mythologique à jouer contre un bot. Rassemblez les éléments,
 
 - Un bot à trois niveaux : Mortel, Héros, Olympien.
 - Trois durées de partie : courte, normale, complète.
+- En portrait ou en paysage : la table se réorganise quand on tourne l'écran.
 - Dieux, Titans, héros et créatures, chacun avec sa mise en scène.
 - Un tutoriel : une courte partie guidée pas à pas, accessible depuis l'accueil.
 - Une collection pour regarder toutes les cartes en grand, et des règles qui expliquent chaque symbole imprimé sur les cartes.
@@ -40,7 +41,7 @@ npm test         # tests du moteur de règles et du bot
 npm run build    # régénère sw.js, à faire après chaque changement de fichier
 ```
 
-Le jeu est un site statique à chemins relatifs, publié par GitHub Pages depuis la branche `main`.
+Le jeu est un site statique à chemins relatifs, publié par GitHub Pages. `tools/pages.sh` copie la branche `main` vers `gh-pages`, que Pages met en ligne. Le dossier `v2/` renvoie simplement l'ancienne adresse de test vers le jeu.
 
 ### Organisation
 
@@ -70,6 +71,7 @@ Dans les options : « Animations rapides », « Effets allégés » et « Images
 
 Le livret laisse quelques points ouverts ou se contredit. Voici ce que fait le jeu :
 
+- **20 Foudres au lieu de 16** dans la pioche Éléments, pour limiter les tours où toute la rivière Mythologie réclame une Foudre introuvable.
 - **Sleeve divine : 5 Drachmes.** La page 7 dit 3, la page 8 dit 5, et la carte montre une pièce de 5.
 - **« Rejouez » sur le Lion de Némée, Andromède, Cassandre et la Biche de Cérynie.** Le pictogramme le montre, le texte non. Le livret dit que le texte fait foi, donc pas d'action en plus. Une option active la variante.
 - **Domaines.** Le « 10 » est gagné en fin de partie, pas à la vénération, et seulement par le propriétaire de la carte s'il possède le plus de cet élément sur ses cartes en jeu et ses sleeves. Une égalité ne rapporte rien.

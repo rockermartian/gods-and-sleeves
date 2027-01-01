@@ -1,6 +1,6 @@
 // Guide à l'écran : voile percé autour de la cible, bulle d'Hermès, et filtre qui ne laisse passer que le bon geste.
 import { MYTH, CARD } from './cards.js';
-import { img, el, node } from './table.js';
+import { img, el, node, isLand } from './table.js';
 import { medal } from './ui.js';
 
 const $ = (q, r = document) => r.querySelector(q);
@@ -13,6 +13,8 @@ let box = null, cur = null, raf = 0, key = '';
 function aim() {
   const sheet = $('.sheetwrap:not(.out):not([hidden])'), card = $('.inspect:not(.out)');
   if (sheet && !sheet.classList.contains('pickwrap')) return null; // menu ou règles : le guide s'efface
+  const peek = $('.peek:not([hidden])');
+  if (!card && peek) return { on: [peek], text: 'Touchez <b>Revenir au choix</b> pour continuer.', over: true };
   if (card) { const go = $('.acts .btn.gold:not(:disabled)', card); return { on: [go || $('.acts .ghostbtn', card)], text: go ? cur.open : 'Voici la carte en grand. <b>Fermez-la</b> pour continuer.', over: true }; }
   if (sheet) {
     const want = cur.moves.map((m) => m.on ?? m.c), tile = [...sheet.querySelectorAll('.tile')].find((t) => want.includes(+t.dataset.c));
@@ -49,7 +51,19 @@ function frame() {
   let y = (H - h) / 2;
   if (a.over) y = top > H * 0.45 ? 12 : H - h - 12;
   else if (lit.length) y = H - bot >= h + 46 ? bot + 34 : top >= h + 46 ? top - h - 34 : Math.max(12, Math.min(H - h - 12, (gap(lit, h, H) ?? H - h - 12)));
-  b.style.top = `${y}px`;
+  let x = null;
+  if (isLand()) { // en paysage, la bulle se glisse là où elle cache le moins ce qu'elle montre
+    const w = b.offsetWidth, no = [...lit, ...[...document.querySelectorAll('.inspect:not(.out) :is(.info,.acts), .pickwrap:not(.out):not([hidden]) :is(.grid,.acts)')].map((n) => n.getBoundingClientRect()).map((q) => ({ l: q.left, t: q.top, r: q.right, b: q.bottom }))];
+    let best = Infinity;
+    const cx = lit.length ? lit.reduce((q, r) => q + (r.l + r.r) / 2, 0) / lit.length : W / 2, cy = lit.length ? lit.reduce((q, r) => q + (r.t + r.b) / 2, 0) / lit.length : H / 2;
+    for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) {
+      const px = 12 + (W - w - 24) * i / 12, py = 14 + (H - h - 26) * j / 12;
+      const hide = no.reduce((q, r) => q + Math.max(0, Math.min(px + w, r.r) + 10 - Math.max(px, r.l)) * Math.max(0, Math.min(py + h, r.b) + 10 - Math.max(py, r.t)), 0);
+      const k2 = hide * 50 + Math.hypot(px + w / 2 - cx, py + h / 2 - cy);
+      if (k2 < best) { best = k2; x = px; y = py; }
+    }
+  }
+  b.style.top = `${y}px`; b.style.left = x === null ? '' : `${x}px`; b.style.marginLeft = x === null ? '' : 0;
   const p = $('.point', box), r = lit[0], up = act && r && !a.over && r.t - 40 > 0;
   p.hidden = !act || lit.length !== 1 || (a.over && !a.on[0]?.classList.contains('btn'));
   if (r) { p.style.left = `${Math.max(20, Math.min(W - 20, (r.l + r.r) / 2))}px`; p.style.top = `${up ? r.t - 6 : r.b + 6}px`; p.classList.toggle('below', !up); }

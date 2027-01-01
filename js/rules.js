@@ -7,6 +7,11 @@ export const RULES = `
 <li><b>Vénérer</b> une carte de la rivière Mythologie : payez son coût, gagnez aussitôt ses Drachmes, appliquez son effet.</li>
 <li><b>Acquérir une sleeve</b> : 2 Drachmes pour une classique, 5 pour une divine, à glisser sur l’un de vos personnages.</li></ul>
 <p>« Rejouez » donne une action supplémentaire. À la fin du tour, vous gardez 7 cartes Élément au maximum.</p>
+<h3>Les gestes</h3>
+<ul><li><b>Touchez</b> une carte de la rivière pour la lire et la jouer, ou <b>glissez-la</b> vers votre royaume.</li>
+<li><b>Touchez votre main ou un royaume</b> pour amener ses cartes au centre, en grand. Celui de l’adversaire s’ouvre aussi.</li>
+<li><b>Balayez</b> une carte ouverte pour passer à sa voisine, et <b>maintenez le doigt</b> sur un élément pour le voir en grand sans le prendre.</li>
+<li>Sur chaque carte à vénérer, un élément <b>cerclé d’or</b> est déjà payé par votre main, un élément <b>sombre</b> vous manque.</li></ul>
 <h3>Les éléments</h3>
 <ul><li>La <b>Foudre</b> est un joker : elle remplace n’importe quel élément.</li>
 <li>Les <b>Éléments divins</b> comptent pour 1 élément à chaque paiement, tant que vous les gardez. La Foudre Divine n’est jamais un joker.</li>
@@ -15,7 +20,7 @@ export const RULES = `
 <p>Une sleeve protège sa carte des Créatures, des Titans et des Héros, et lui ajoute 2 éléments. Une sleeve divine peut en plus défausser un Titan où qu’il se trouve, et rapporte 5 Drachmes en fin de partie si vous possédez le Dieu associé.</p>
 <h3>Qui protège qui ?</h3>
 <table><tr><th>Carte</th><th>Protège contre</th></tr><tr><td>Sleeves</td><td>Créatures, Titans, Héros</td></tr><tr><td>Héraclès, Pégase, Persée, Sirène</td><td>Créatures</td></tr><tr><td>Ulysse</td><td>Créatures et Légendes</td></tr><tr><td>Cerbère</td><td>Héros</td></tr><tr><td>Cyclope</td><td>Héros et Légendes</td></tr></table>
-<p>Chaque protecteur veille sur un de vos Alliés, choisi automatiquement. Pour en changer, ouvrez votre royaume et touchez le protecteur.</p>
+<p>Chaque protecteur veille sur un de vos Alliés, choisi automatiquement. Pour en changer, touchez votre royaume, puis le protecteur.</p>
 <h3>La fin de la partie</h3>
 <p>La <b>Lune de Sang</b> annonce le dernier quart de la pioche. La <b>Kère du Chaos</b> y est cachée : dès qu’elle est révélée, la partie s’arrête. On ajoute alors :</p>
 <ul><li><b>Domaines</b> : 10 Drachmes si vous possédez le Domaine et plus de cet élément que votre adversaire, sur vos cartes en jeu et vos sleeves.</li>

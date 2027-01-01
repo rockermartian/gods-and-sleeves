@@ -73,7 +73,7 @@ const K = {
     vec4 im=texture(tx,u); float lit=ed(e,0.)*in1*im.a; vec3 col=mix(c1,c2,ed(e,.02)); col=mix(col,c3,1.-ed(e,.018)); col=mix(col,c0,ed(e,.05)); col=mix(col,im.rgb,ed(e,.09)); vec4 r=vec4(col*lit,lit);
     vec2 fu=vec2(a.x*4.,a.y*3.+t*2.4)+sd; float ef=fb(a*3.4+sd+vec2(0.,.12+.1*ns(fu)))*.75+.25*ns(a*13.+sd)-mix(-.05,1.05,k); float fl=(1.-abs(ef)*9.)-.25+(fb(fu)-.5)*1.3; float wi=ss(-.12,.02,u.x)*ss(1.12,.98,u.x)*ss(-.2,0.,u.y)*ss(1.05,1.,u.y); vec4 f=cel(fl*wi-.02,.02,.3,.6)*sin(k*3.1416); return f+r*(1.-f.a); }`,
   // liseré de flammèches autour d'une carte jouable
-  aura: `vec4 fx(){ vec2 d=p-c; float a=q.w; d=mat2(cos(a),sin(a),-sin(a),cos(a))*d; vec2 b=q.xy; float rr=b.x*.13; vec2 w=abs(d)-b+rr; float s=length(max(w,0.))+min(max(w.x,w.y),0.)-rr;
+  aura: `vec4 fx(){ vec2 d=p-c; float a=q.w; d=mat2(cos(a),sin(a),-sin(a),cos(a))*d; vec2 b=q.xy; float rr=a>8.?b.x:b.x*.13; vec2 w=abs(d)-b+rr; float s=length(max(w,0.))+min(max(w.x,w.y),0.)-rr;
     if(s<-3.) return vec4(0.); float z=q.z; vec2 u=p/(z*1.5); float n=fb(vec2(u.x,u.y+t*1.5)+sd); float lift=.7+.75*sat(-d.y/b.y*.5+.5); float v=1.-s/(z*lift*(.25+1.75*n*n*1.4)); float al=ed(v,0.);
     vec3 col=mix(c1,c2,ed(v,.34)); col=mix(col,c3,ed(v,.72)); al*=mix(.62,1.,ed(v,.3)); float gl=sat(1.-s/(z*2.2)); gl=gl*gl*.42; return vec4(col*al,al)+vec4(c2*gl,gl*.4)*(1.-al); }`,
 };

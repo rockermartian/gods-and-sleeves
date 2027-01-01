@@ -13,6 +13,8 @@ let box = null, cur = null, raf = 0, key = '';
 function aim() {
   const sheet = $('.sheetwrap:not(.out):not([hidden])'), card = $('.inspect:not(.out)');
   if (sheet && !sheet.classList.contains('pickwrap')) return null; // menu ou règles : le guide s'efface
+  const peek = $('.peek:not([hidden])');
+  if (!card && peek) return { on: [peek], text: 'Touchez <b>Revenir au choix</b> pour continuer.', over: true };
   if (card) { const go = $('.acts .btn.gold:not(:disabled)', card); return { on: [go || $('.acts .ghostbtn', card)], text: go ? cur.open : 'Voici la carte en grand. <b>Fermez-la</b> pour continuer.', over: true }; }
   if (sheet) {
     const want = cur.moves.map((m) => m.on ?? m.c), tile = [...sheet.querySelectorAll('.tile')].find((t) => want.includes(+t.dataset.c));

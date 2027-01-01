@@ -105,12 +105,14 @@ function make(c) {
 }
 const order = (c) => (isElem(c) ? CARD[c].el * 1000 + c : 9000 + CARD[c].el);
 
-/** Range n cartes entières dans la zone centrale, aussi grandes que possible. */
-function grid(n, foot) {
-  const top = 84, H = stage.H - top - foot; let best = { w: 0 };
-  for (let k = 1; k <= 8; k++) { const r = Math.ceil(n / k), w = Math.min(158, (370 - (k - 1) * 8) / k, (H - (r - 1) * 8) / r / RATIO); if (w > best.w) best = { w, k, r }; }
-  const { w, k, r } = best, h = w * RATIO, y0 = top + (H - r * h - (r - 1) * 8) / 2;
-  return (i) => { const row = Math.floor(i / k), m = row === r - 1 ? n - row * k : k; return { x: SW / 2 + (i % k - (m - 1) / 2) * (w + 8), y: y0 + h / 2 + row * (h + 8), w, h, r: 0, face: 'all' }; };
+/** Range n cartes au centre, aussi grandes que possible ; un royaume nombreux montre des jetons plutôt que de petites cartes entières. */
+function grid(n, foot, crop) {
+  const top = 84, H = stage.H - top - foot;
+  const fit = (q) => { let b = { w: 0 }; for (let k = 1; k <= 8; k++) { const r = Math.ceil(n / k), w = Math.min(158, (374 - (k - 1) * 8) / k, (H - (r - 1) * 8) / r / q); if (w > b.w) b = { w, k, r, h: w * q }; } return b; };
+  let b = fit(RATIO), face = 'all';
+  if (crop && b.w < 88) { b = fit(TOK); face = 'tok'; }
+  const { w, k, r, h } = b, y0 = top + (H - r * h - (r - 1) * 8) / 2;
+  return (i) => { const row = Math.floor(i / k), m = row === r - 1 ? n - row * k : k; return { x: SW / 2 + (i % k - (m - 1) / 2) * (w + 8), y: y0 + h / 2 + row * (h + 8), w, h, r: 0, face }; };
 }
 /** Calcule la place de chaque carte visible. */
 function layout(s) {
@@ -121,7 +123,7 @@ function layout(s) {
   s.rS.forEach((c, i) => c !== null && m.set(c, { x: rx(i), y: Z.slv.y + Z.slv.h / 2, w: EW, h: Z.slv.h, z: 20 + i, zone: 'rS', face: 'slt' }));
   [0, 1].forEach((p) => {
     const b = s.p[p].board, z = p ? Z.opp : Z.me, w = z.h / TOK, gap = b.length > 1 ? Math.min(w + 5, (372 - w) / (b.length - 1)) : 0, x0 = (SW - gap * (b.length - 1)) / 2;
-    b.forEach((e, i) => m.set(e.c, { x: x0 + gap * i, y: z.y + z.h / 2, w, h: z.h, z: 20 + i, zone: p ? 'bO' : 'bM', face: 'tok', e, p }));
+    b.forEach((e, i) => m.set(e.c, { x: x0 + gap * i, y: z.y + z.h / 2, w, h: z.h, z: 20 + i, zone: p ? 'bO' : 'bM', face: 'tok', e, p, vis: gap && gap < w && i < b.length - 1 ? gap : 0 }));
   });
   // la main dépasse du bord : les cartes identiques s'empilent, un chiffre les compte
   const hand = s.p[0].hand.slice().sort((a, b) => order(a) - order(b)), groups = [];
@@ -133,8 +135,8 @@ function layout(s) {
   const oh = s.p[1].hand, og = Math.min(10, 74 / Math.max(1, oh.length - 1));
   oh.forEach((c, k) => m.set(c, { x: 262 + (k - (oh.length - 1) / 2) * og, y: 22, r: (k - (oh.length - 1) / 2) * 3, w: 22, h: 34, z: 30 + k, zone: 'hO', hide: true, face: 'all' }));
   if (focus) {
-    const l = focus === 'h' ? hand : s.p[focus === 'bO' ? 1 : 0].board.map((b) => b.c), at = grid(l.length, focus === 'h' ? 104 : 176);
-    l.forEach((c, k) => { const p = m.get(c); Object.assign(p, at(k), { z: 400 + k, n: 0 }); });
+    const l = focus === 'h' ? hand : s.p[focus === 'bO' ? 1 : 0].board.map((b) => b.c), at = grid(l.length, focus === 'h' ? 104 : 176, focus !== 'h');
+    l.forEach((c, k) => { const p = m.get(c); Object.assign(p, at(k), { z: 400 + k, n: 0, vis: 0 }); });
   }
   return m;
 }
@@ -210,6 +212,7 @@ function decorate(n, c, p, s) {
   if (p.zone === 'rS' && d.god) n.classList.toggle('mine', owns(s.p[0], d.god));
   let tag = '';
   if (board) {
+    n.style.setProperty('--vis', p.vis ? `calc(${p.vis}*var(--u))` : '100%');
     if (d.fam === 'domaine') {
       const x = score(s, p.p).dom.find((q) => q.c === c);
       tag = `<span class="tag ${x.pts ? 'ok' : ''}">${x.mine}-${x.theirs}</span>`;

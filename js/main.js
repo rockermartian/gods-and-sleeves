@@ -76,7 +76,10 @@ async function versus() {
 const reading = () => !!(tb.focused() || $('#overlay .inspect:not(.out), #overlay .sheetwrap:not(.out):not([hidden])'));
 async function calm(k) { while (k === token && reading()) await new Promise((r) => setTimeout(r, 90)); }
 /** Coup du joueur : ignoré si ce n'est plus à lui de décider. */
-const act = (m) => { if (!busy && G && !G.over && actor(G) === 0) step(m); };
+const act = (m) => {
+  if (busy || !G || G.over || actor(G) !== 0) return;
+  if (legal(G).some((l) => ['t', 'c', 'on', 'any', 'm'].every((q) => l[q] === m[q]))) step(m); // un choix périmé reste sans effet
+};
 async function step(m) {
   const k = token, evs = [], keep = G.pend?.k === 'discard'; // la main reste ouverte tant qu'il faut défausser
   if (!keep) unfocus();
@@ -211,7 +214,7 @@ function show1(c) {
   const o = { have: z === 'rM' ? me : null, actions: [], onclose: () => { open = null; } };
   const b = [...me.board, ...G.p[1].board].find((x) => x.c === c); o.sleeve = b?.s ?? null;
   if (b && b.g !== null && b.g !== undefined) o.note = `Protège ${CARD[b.g].name}.`;
-  if (mine && pend && n.classList.contains('pick')) o.actions.push({ label: pend.k === 'legendRiver' || pend.k === 'discard' ? 'Défausser' : z === 'rE' ? 'Prendre' : 'Ajouter à mon jeu', cls: 'gold', fn: () => act({ t: 'pick', c }) });
+  if (mine && pend && z[0] !== 'b' && n.classList.contains('pick')) o.actions.push({ label: pend.k === 'legendRiver' || pend.k === 'discard' ? 'Défausser' : z === 'rE' ? 'Prendre' : 'Ajouter à mon jeu', cls: 'gold', fn: () => act({ t: 'pick', c }) });
   else if (z === 'rE' && ready) o.actions.push({ label: 'Prendre', cls: 'gold', fn: () => act({ t: 'take', c }) });
   else if (z === 'h' && ready && isElem(c) && d.el === SLEEVE) o.actions.push({ label: 'Utiliser', cls: 'gold', fn: () => useBonus(c) });
   else if (z === 'rM') {
@@ -226,7 +229,7 @@ function show1(c) {
     const k = token, on = await pick({ title: d.name, sub: 'Quel Allié protéger ?', cards: guardable(me).map((x) => ({ c: x.c, sleeve: x.s })), ok: 'Protéger', skip: 'Annuler' });
     if (k === token && on !== null && setGuard(G, 0, c, on)) { if (tour < 0) saveGame(G, level); tb.render(G, { d: 0 }); refreshHi(); }
   } });
-  if (list.length > 1) o.nav = (k) => show1(list[(list.indexOf(c) + k + list.length) % list.length]);
+  if (list.length > 1 && !$('#guide')) o.nav = (k) => show1(list[(list.indexOf(c) + k + list.length) % list.length]);
   inspect(c, o); open = c;
 }
 function tap(c) {
@@ -291,7 +294,7 @@ function warn(d, act) { // prévient quand l'effet ne ferait rien
 // ---------- Gestes : toucher, maintenir, glisser ----------
 function gestures() {
   const t = $('#table');
-  let g = null, held = null;
+  let g = null;
   t.addEventListener('pointerdown', (e) => {
     if (!G || (g && e.pointerId !== g.id)) return; // un second doigt ne dérange pas le premier
     if (busy && G && !G.over) speed.k = Math.min(speed.k, 0.32); // toucher l'écran accélère la mise en scène
@@ -300,7 +303,7 @@ function gestures() {
       if (e.target.closest('.p-xM')) discard(); else if (y > Z.opp.y - 4 && y < Z.opp.y + Z.opp.h + 4) zone('bO'); else if (y > Z.me.y - 4 && y < Z.me.y + Z.me.h + 4) zone('bM'); else if (y > Z.hand.y - 6) zone('h'); else fx.tapAt(e.clientX, e.clientY);
       return;
     }
-    g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; held = e.pointerId; show1(c); } }, 420) };
+    g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; show1(c); } }, 420) };
   });
   t.addEventListener('pointermove', (e) => {
     if (!g || e.pointerId !== g.id) return;
@@ -332,7 +335,7 @@ function gestures() {
     if (q.z === 'rE') act({ t: 'take', c: q.c });
     else if (q.z === 'rM') { if (q.n.classList.contains('can')) buy(q.c); else { back(); toast('Coût : ' + costText(d)); } } else if (q.n.classList.contains('can')) buySleeve(q.c); else { back(); toast(sleevable(G.p[0]).length ? `Coût : ${d.price} Drachmes` : 'Vénérez d’abord un personnage à sleever.'); }
   };
-  t.addEventListener('touchend', (e) => e.preventDefault(), { passive: false }); // évite le clic fantôme sur le panneau qui vient de s'ouvrir
+  t.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false }); // évite le clic fantôme sur le panneau qui vient de s'ouvrir
   t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
 }
 const refreshHi = () => { if (!busy && actor(G) === 0) tb.highlight(G, G.pend ? new Set(choices(G)) : true); };

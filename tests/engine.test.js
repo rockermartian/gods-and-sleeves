@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD, MYTH, ELEMS, SLEEVES, LUNE, KERE, TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE, isElem, costText } from '../js/cards.js';
-import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents } from '../js/engine.js';
+import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents, coverage } from '../js/engine.js';
 import { scene, STEPS, moves } from '../js/tuto.js';
 import { think, determinize } from '../js/ai.js';
 
@@ -238,4 +238,27 @@ test('tutoriel : chaque étape est jouable et la partie se termine par une victo
   }
   assert.equal(ares, 1); assert.equal(s.over.winner, 0);
   assert.equal(s.over.scores[0].total, 19); assert.equal(s.over.scores[1].total, 10);
+});
+
+test('les médaillons affichés disent vrai : aucun manquant si et seulement si la carte est payable', () => {
+  for (let g = 0; g < 40; g++) {
+    const s = newGame(g * 31 + 5, { len: 'courte' });
+    for (let n = 0; n < 400 && !s.over; n++) {
+      const l = legal(s);
+      if (!s.pend) for (const c of s.rM) {
+        const d = CARD[c]; if (c === null || d.any || !d.cost) continue;
+        const pl = s.p[actor(s)], v = coverage(pl, d);
+        assert.equal(v.length, d.cost.reduce((a, b) => a + b, 0), d.name);
+        assert.equal(!v.some((x) => x[1] === 'miss') && pl.coins >= (d.coin || 0), !!payment(pl, d), d.name);
+      }
+      apply(s, l[(g * 17 + n * 7) % l.length]);
+    }
+  }
+});
+test('la Foudre Divine ne sert jamais de joker dans l’affichage du coût', () => {
+  const s = newGame(1, {}), pl = s.p[0];
+  pl.hand = []; pl.board = [{ c: id('element-divin-foudre'), s: null, g: null }];
+  assert.ok(coverage(pl, CARD[id('heros-griffon')]).every((x) => x[1] === 'miss'));
+  pl.hand = [ELEMS.find((c) => CARD[c].el === FOUDRE)];
+  assert.equal(coverage(pl, CARD[id('heros-griffon')])[0][1], 'jok');
 });

@@ -89,7 +89,7 @@ main{position:fixed;inset:0;display:none}
 .art{position:absolute;inset:0;background-repeat:no-repeat}
 .art::after{content:"";position:absolute;inset:0;background:linear-gradient(#05040ad0,#05040a00 34%,#05040a00 50%,#05040ab0 calc(100% - 42*var(--u)))}
 .band{position:absolute;left:0;right:0;bottom:0;height:calc(42*var(--u));background-repeat:no-repeat;border-top:calc(1.6*var(--u)) solid color-mix(in srgb,var(--c,#b07c38) 78%,#1a0c04)}
-.nm{position:absolute;left:calc(9*var(--u));top:calc(6*var(--u));z-index:2;max-width:calc(140*var(--u));font:700 min(calc(16*var(--u)),calc(228*var(--u)/var(--len)))/1.15 Cinzel,serif;color:#fff3d6;text-shadow:0 1px 2px #000,0 0 5px #000;white-space:nowrap}
+.nm{position:absolute;left:calc(9*var(--u));top:calc(6*var(--u));z-index:2;max-width:calc(140*var(--u));font:700 min(calc(16*var(--u)),calc(214*var(--u)/var(--len)))/1.15 Cinzel,serif;color:#fff3d6;text-shadow:0 1px 2px #000,0 0 5px #000;white-space:nowrap}
 .val{position:absolute;right:calc(5*var(--u));top:calc(4*var(--u));z-index:2;width:calc(33*var(--u));height:calc(33*var(--u));display:grid;place-items:center;font:700 calc(18*var(--u))/1 Cinzel,serif;color:#fff;background:url(../assets/ui/coin-or.webp) center/contain no-repeat;-webkit-text-stroke:calc(3.6*var(--u)) #3a1a04;paint-order:stroke fill;filter:drop-shadow(0 2px 2px #000)}
 .cost{position:absolute;left:calc(6*var(--u));bottom:calc(45*var(--u));z-index:2;display:flex;align-items:center;gap:calc(2.5*var(--u));font-size:calc(13*var(--u));font-weight:600;text-shadow:0 1px 3px #000}
 .card .md{width:calc(24*var(--u));height:calc(24*var(--u));filter:drop-shadow(0 1px 2px #000)}.cost .ci{position:relative;isolation:isolate;justify-content:center;width:calc(26*var(--u));height:calc(26*var(--u));font-size:calc(15*var(--u));color:#fff;-webkit-text-stroke:calc(3.2*var(--u)) #3a1a04;paint-order:stroke fill}.cost .ci img{position:absolute;inset:0;z-index:-1;width:100%;height:100%}
@@ -117,7 +117,7 @@ main{position:fixed;inset:0;display:none}
 .marked .front{box-shadow:0 0 0 calc(3*var(--u)) #ff4b4b,0 0 calc(22*var(--u)) #ff2a2a}
 .ghost{visibility:hidden}
 .drag{filter:drop-shadow(0 26px 16px #000a)}
-.tag{position:absolute;left:50%;bottom:calc(-4*var(--u));z-index:5;transform:translateX(-50%);font:700 calc(13*var(--u))/1.3 Cinzel,serif;padding:0 calc(6*var(--u));border-radius:calc(4*var(--u));background:linear-gradient(#7d1c22,#3a0a10);box-shadow:0 0 0 calc(1.2*var(--u)) #ff9a8a,0 0 0 calc(2.4*var(--u)) #140306;color:#ffe0d8;white-space:nowrap;pointer-events:none}
+.tag{position:absolute;left:calc(var(--vis,100%)/2);bottom:calc(-4*var(--u));z-index:5;transform:translateX(-50%);font:700 calc(13*var(--u))/1.3 Cinzel,serif;padding:0 calc(4.5*var(--u));border-radius:calc(4*var(--u));background:linear-gradient(#7d1c22,#3a0a10);box-shadow:0 0 0 calc(1.2*var(--u)) #ff9a8a,0 0 0 calc(2.4*var(--u)) #140306;color:#ffe0d8;white-space:nowrap;pointer-events:none}
 .tag.ok{background:linear-gradient(#3b8a3a,#123a18);box-shadow:0 0 0 calc(1.2*var(--u)) #c8ffb0,0 0 0 calc(2.4*var(--u)) #04140a;color:#f0ffe4}
 .many{position:absolute;left:calc(-4*var(--u));top:calc(-6*var(--u));z-index:5;min-width:calc(24*var(--u));height:calc(24*var(--u));border-radius:99px;text-align:center;font:700 calc(15*var(--u))/calc(24*var(--u)) Cinzel,serif;color:#2b1704;background:linear-gradient(#fff0c0,#d99a38);box-shadow:0 0 0 calc(1.8*var(--u)) #2b1704;pointer-events:none}
 .shield,.ishield{width:calc(20*var(--u));height:calc(24*var(--u));background:linear-gradient(100deg,#f4fbff 48%,#6fb4f0 50%);clip-path:polygon(50% 0,100% 16%,94% 62%,50% 100%,6% 62%,0 16%)}
@@ -133,7 +133,8 @@ main{position:fixed;inset:0;display:none}
 #focus .sub{margin:0;text-align:center;font-size:calc(16*var(--u));line-height:1.15}#focus .maj{width:100%;padding:calc(5*var(--u)) 0;border-radius:calc(8*var(--u));font-size:calc(14*var(--u))}#focus .maj .md{width:calc(24*var(--u));height:calc(24*var(--u))}#focus .maj b{font-size:calc(17*var(--u));line-height:1.1}#focus .maj small{font-size:calc(13*var(--u));line-height:1}
 #focus .foot .btn{padding:0 calc(30*var(--u));height:calc(42*var(--u));font-size:calc(15*var(--u))}
 #focus .none{position:absolute;left:10%;right:10%;top:40%;text-align:center;font-size:calc(19*var(--u));color:var(--mut)}
-.finale.aside{display:none}body:has(.finale.aside) #dim{opacity:0}
+body:has(#focus) .peek{display:none}
+.finale.aside{visibility:hidden}body:has(.finale.aside) #dim{opacity:0}
 .ishield{display:inline-block;width:24px;height:29px;margin-right:8px;vertical-align:-6px}
 
 #oppbar,#mebar{position:absolute;left:calc(6*var(--u));right:calc(6*var(--u));height:calc(40*var(--u));display:flex;align-items:center;gap:calc(8*var(--u));pointer-events:none}

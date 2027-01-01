@@ -67,7 +67,8 @@ async function versus() {
   const b = BOTS[level], pal = fx.PAL[['azur', 'or', 'zeus'][level]], W = innerWidth, H = innerHeight;
   const o = skin(el('versus', `<img src="${cut(b.img)}" alt=""><div class="cap poster"><i class="stroke"></i><h2 style="--len:${b.name.length}">${letters(b.name)}</h2><p>${b.rank}, niveau ${b.lvl.toLowerCase()}</p></div>`), pal);
   dim(true); await loaded(cut(b.img), 700); $('#heroes').append(o);
-  fx.blot(W / 2, H * 0.4, pal, Math.max(W * 0.72, H * 0.36), 1.9); fx.sunrays(W / 2, H * 0.4, pal, H * 0.6, 1.9, 0.3, 0.8); setTimeout(() => { if (level === 2) fx.homeBolt(W * 0.6, H * 0.34); fx.shock(W / 2, H * 0.4, pal, H * 0.3, 0.5); fx.shards(W / 2, H * 0.4, pal, 18); shake(7); }, T(190));
+  const X = center().x, Y = H * (land() ? 0.5 : 0.4);
+  fx.blot(X, Y, pal, land() ? H * 0.9 : Math.max(W * 0.72, H * 0.36), 1.9); fx.sunrays(X, Y, pal, H * 0.6, 1.9, 0.3, 0.8); setTimeout(() => { if (level === 2) fx.homeBolt(X + H * 0.05, H * 0.34); fx.shock(X, Y, pal, H * 0.3, 0.5); fx.shards(X, Y, pal, 18); shake(7); }, T(190));
   await Promise.race([wait(1650), new Promise((r) => { o.onclick = r; $('#dim').onclick = r; })]);
   o.classList.add('leave'); dim(false); setTimeout(() => o.remove(), 300); await wait(160);
 }
@@ -299,8 +300,8 @@ function gestures() {
     if (!G || (g && e.pointerId !== g.id)) return; // un second doigt ne dérange pas le premier
     if (busy && G && !G.over) speed.k = Math.min(speed.k, 0.32); // toucher l'écran accélère la mise en scène
     const n = e.target.closest('.card'); if (!n || n.classList.contains('down')) { if (tb.focused()) { shut(); return; }
-      const y = (e.clientY - tb.stage.y) / tb.stage.u, Z = tb.Z;
-      if (e.target.closest('.p-xM')) discard(); else if (y > Z.opp.y - 4 && y < Z.opp.y + Z.opp.h + 4) zone('bO'); else if (y > Z.me.y - 4 && y < Z.me.y + Z.me.h + 4) zone('bM'); else if (y > Z.hand.y - 6) zone('h'); else fx.tapAt(e.clientX, e.clientY);
+      const z = tb.zoneAt(e.clientX, e.clientY);
+      if (e.target.closest('.p-xM')) discard(); else if (z) zone(z); else fx.tapAt(e.clientX, e.clientY);
       return;
     }
     g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; show1(c); } }, 420) };
@@ -316,7 +317,7 @@ function gestures() {
     }
     if (g.drag) {
       const p = tb.pos(g.c), u = tb.stage.u, vx = Math.max(-18, Math.min(18, (e.clientX - g.lx) * 1.6)); g.lx = e.clientX;
-      g.n.style.transform = `translate3d(${(p.x - p.w / 2) * u + dx}px,${(p.y - p.h / 2) * u + dy}px,0) rotate(${vx * 0.5}deg) scale(${g.z === 'rM' ? 0.8 : 1.15})`;
+      g.n.style.transform = `translate3d(${(p.x - p.w / 2) * u + dx}px,${(p.y - p.h / 2) * u + dy}px,0) rotate(${vx * 0.5}deg) scale(${g.z === 'rM' ? (tb.stage.land ? 0.62 : 0.8) : 1.15})`;
       if (Math.hypot(e.clientX - g.tx, e.clientY - g.ty) > 26) { g.tx = e.clientX; g.ty = e.clientY; fx.burst(e.clientX, e.clientY, fx.palOf(CARD[g.c]), 3, { speed: 90, size: 3.4, life: 0.5, g: 120 }); }
       $('#stage').classList.toggle('over', dropY(e));
     }
@@ -358,10 +359,11 @@ function hud(s) {
 }
 
 // ---------- Mise en scène ----------
-const center = () => ({ x: innerWidth / 2, y: innerHeight * 0.42 });
+const land = () => tb.isLand(), wide = () => Math.min(innerWidth, innerHeight * 2.3); // en paysage, la scène se joue à gauche et le texte à droite
+const center = () => (land() ? { x: innerWidth / 2 - wide() * 0.2, y: innerHeight * 0.5 } : { x: innerWidth / 2, y: innerHeight * 0.42 });
 function loaded(src, ms = 260) { return Promise.race([new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = src; }), new Promise((r) => setTimeout(r, ms))]); }
 function hero(c, sleeve = null) { // grande carte flottante, alignée au départ sur la carte du plateau
-  const d = CARD[c], w = Math.min(innerWidth * 0.58, innerHeight * 0.34), h = skin(el(`hero f-${d.fam} ${d.fam === 'sleeve' ? 'glass' : ''}`), fx.palOf(d));
+  const d = CARD[c], w = land() ? innerHeight * 0.52 : Math.min(innerWidth * 0.58, innerHeight * 0.34), h = skin(el(`hero f-${d.fam} ${d.fam === 'sleeve' ? 'glass' : ''}`), fx.palOf(d));
   h.style.cssText += `;width:${w}px;height:${w * tb.RATIO}px`;
   h.innerHTML = `<div class="hc"><img src="${img(c)}" alt=""><img src="${img(c, 'lg')}" alt="">${hasCut(c) ? `<img class="pbg" src="${cut(d.id, '-bg')}" alt=""><img class="pcut" src="${cut(d.id)}" alt="">` : ''}${sleeve !== null ? `<img class="sv" src="${img(sleeve)}" alt="">` : ''}<div class="sheen"></div></div>`;
   $('#heroes').append(h);
@@ -381,11 +383,11 @@ function caption(d, y, pal, text, cls = '', name = d?.name) {
 /** Le personnage quitte sa carte et prend tout l'écran. */
 function giant(c, H, mid) {
   const i = el('giant', '', 'img'); i.src = cut(CARD[c].id); if (!i.complete || !i.naturalWidth) return null;
-  const W = innerWidth, gw = Math.min(W * 1.12, innerHeight * 0.6), r = 630 / 674 * H.w / gw, gh = gw * 640 / 630; i.style.width = `${gw}px`;
-  const at = (x, y, s) => `translate(${x - gw / 2}px,${y - gh / 2}px) scale(${s})`, a = at(mid.x, mid.y - H.w * tb.RATIO / 2 + 328 / 1040 * H.w * tb.RATIO, r), b = at(W / 2, innerHeight * 0.645 - gh / 2, 1), b2 = at(W / 2, innerHeight * 0.645 - gh / 2 - 6, 1.035);
+  const W = land() ? mid.x * 2 : innerWidth, gw = land() ? innerHeight * 0.96 : Math.min(W * 1.12, innerHeight * 0.6), floor = innerHeight * (land() ? 1.01 : 0.645), r = 630 / 674 * H.w / gw, gh = gw * 640 / 630; i.style.width = `${gw}px`;
+  const at = (x, y, s) => `translate(${x - gw / 2}px,${y - gh / 2}px) scale(${s})`, a = at(mid.x, mid.y - H.w * tb.RATIO / 2 + 328 / 1040 * H.w * tb.RATIO, r), b = at(W / 2, floor - gh / 2, 1), b2 = at(W / 2, floor - gh / 2 - 6, 1.035);
   $('#heroes').append(i);
   H.h.classList.add('empty');
-  i.animate([{ transform: a }, { transform: at(W / 2, innerHeight * 0.645 - gh / 2, 1.1), offset: 0.55, easing: 'ease-out' }, { transform: b }], { duration: T(340), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  i.animate([{ transform: a }, { transform: at(W / 2, floor - gh / 2, 1.1), offset: 0.55, easing: 'ease-out' }, { transform: b }], { duration: T(340), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
   const float = setTimeout(() => i.animate([{ transform: b }, { transform: b2 }], { duration: T(2200), easing: 'ease-out', fill: 'forwards' }), T(345));
   return async () => { clearTimeout(float); await i.animate([{ transform: b2 }, { transform: a }], { duration: T(230), easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' }).finished; H.h.classList.remove('empty'); i.remove(); };
 }
@@ -417,7 +419,7 @@ async function showVen(e, s) {
   await pre;
   const hold = p ? (big ? 1700 : 1250) : big ? 1350 : 640, text = p || big ? d.text : '';
   H.h.classList.add('hit'); if (big) inkFlash();
-  fx.blot(mid.x, big ? innerHeight * 0.38 : mid.y, pal, big ? Math.max(innerWidth * 0.78, innerHeight * 0.38) : H.w * 1.25, (hold + 300) / 1000);
+  fx.blot(mid.x, big && !land() ? innerHeight * 0.38 : mid.y, pal, big ? (land() ? innerHeight * 0.95 : Math.max(innerWidth * 0.78, innerHeight * 0.38)) : H.w * 1.25, (hold + 300) / 1000);
   shake(fx.signature(d, mid.x, mid.y)); fx.hitstop(big ? 90 : 45);
   const back = big ? giant(c, H, mid) : null; if (!back) H.h.classList.add('leap');
   const clear = caption(d, big ? innerHeight * 0.6 : mid.y + H.w * tb.RATIO / 2 - 8, pal, text, big ? 'poster' : '');
@@ -432,7 +434,7 @@ async function showVen(e, s) {
 async function showSleeve(e, s) {
   const { c, on, p } = e, d = CARD[c], mid = center(), A = hero(on), B = hero(c), pal = fx.PAL[EP[d.el]];
   say(`${who(p)} ${p ? 'sleeve' : 'sleevez'} ${CARD[on].name} avec ${d.name}`, p); dropAt = null;
-  const fa = screenOf(on), fb = screenOf(c), kb = B.small(c), up = { x: mid.x, y: mid.y - A.w * 1.75 };
+  const fa = screenOf(on), fb = screenOf(c), kb = B.small(c), up = land() ? { x: mid.x + A.w * 1.2, y: mid.y } : { x: mid.x, y: mid.y - A.w * 1.75 };
   dim(true); tb.node(on)?.classList.add('ghost'); const n = tb.node(c); if (n) n.style.opacity = 0;
   tb.render(s, { d: 300 }); tb.node(on)?.classList.add('ghost'); n?.classList.add('gone');
   B.h.style.zIndex = 2;
@@ -504,7 +506,7 @@ async function play(e, s) {
     case 'skip': { const q = p ? { x: innerWidth / 2, y: innerHeight * 0.2 } : { x: innerWidth / 2, y: innerHeight * 0.74 }; pop('<img src="assets/cards/sm/sablier.webp" alt=""><span>Passe son prochain tour</span>', q, 'glasspop', 1200); hud(s); say(`${who(p)} ${p ? 'passera' : 'passerez'} un tour`, p); await wait(900); break; }
     case 'skipped': say(`${who(p)} ${p ? 'passe' : 'passez'} ce tour`, p); await banner(`<img src="assets/cards/sm/sablier.webp" alt="">${who(p)} ${p ? 'passe' : 'passez'} ce tour`, 'foe', 900); hud(s); break;
     case 'flush': {
-      const q = e.which === 'M' ? { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.myth.y + tb.Z.myth.h }).y } : { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.elem.y + tb.Z.elem.h / 2 }).y };
+      const q = e.which === 'M' ? tb.toScreen(tb.Z.mid.M) : tb.toScreen(tb.Z.mid.E);
       say(`La rivière ${e.which === 'M' ? 'Mythologie' : 'Éléments'} est remplacée`, -1); fx.shock(q.x, q.y, fx.PAL.or, 260, 0.6); fx.gusts(fx.PAL.sable, 14, q.y - 70, q.y + 70); shake(6); tb.render(s, { d: 420 }); await wait(460); break;
     }
     case 'stuck': toast('Plus personne ne peut payer : la rivière est renouvelée.'); await wait(700); break;
@@ -568,7 +570,17 @@ function options() {
     ['replay', 'Variante « Rejouez »', 'Lion de Némée, Andromède, Cassandre et Biche de Cérynie donnent une action, comme leur pictogramme. Par défaut, le texte de la carte fait foi. S’applique à la prochaine partie.']];
   const b = el('optlist', O.map(([k, t, s]) => `<label><span><b>${t}</b><small>${s}</small></span><input type="checkbox" role="switch" data-k="${k}" ${opts[k] ? 'checked' : ''}></label>`).join(''));
   b.onchange = (e) => { opts[e.target.dataset.k] = e.target.checked; saveOpts(); applyOpts(); };
-  sheet('Options', b);
+  const P = [['auto', 'Auto'], ['portrait', 'Portrait'], ['landscape', 'Paysage']], f = el('orient', `<b>Format de l’écran</b><small>« Auto » suit la position du téléphone. Sur iPhone, seul « Auto » fonctionne.</small><div class="seg">${P.map(([k, t]) => `<button data-o="${k}" class="${opts.orient === k ? 'on' : ''}">${t}</button>`).join('')}</div>`);
+  f.querySelectorAll('button').forEach((x) => { x.onclick = () => { opts.orient = x.dataset.o; saveOpts(); f.querySelectorAll('button').forEach((y) => y.classList.toggle('on', y === x)); turn(opts.orient, true); }; });
+  b.prepend(f); sheet('Options', b);
+}
+/** Fige l'écran en portrait ou en paysage ; hors application installée, le navigateur exige le plein écran. */
+async function turn(o, asked) {
+  const so = screen.orientation, lock = async () => { await so.lock(o); };
+  try {
+    if (o === 'auto') { so?.unlock?.(); if (asked && document.fullscreenElement) await document.exitFullscreen(); return; }
+    try { await lock(); } catch (e) { if (!asked) return; await document.documentElement.requestFullscreen(); await lock(); }
+  } catch { if (asked) toast(`Tournez votre appareil pour jouer en ${o === 'portrait' ? 'portrait' : 'paysage'}.`); }
 }
 function applyOpts() { speed.k = opts.fast ? 0.55 : 1; fx.setLow(opts.low); fx.setFlashes(opts.flash); document.body.classList.toggle('low', opts.low); }
 function collection() {
@@ -623,7 +635,8 @@ function boot() {
   new MutationObserver(() => { if ($('#overlay .inspect, #overlay .sheetwrap')) hold(); }).observe($('#overlay'), { childList: true });
   addEventListener('popstate', () => { back(); if (G || $('#overlay .inspect:not(.out), #overlay .sheetwrap:not(.out)')) hold(); });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') back(); });
-  addEventListener('resize', () => { if (G) tb.resize(); });
+  const fit = () => { document.body.classList.toggle('land', land()); document.body.classList.toggle('low-h', innerHeight < 500); if (G) tb.resize(); };
+  addEventListener('resize', fit); fit(); turn(opts.orient, false);
   home();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => setTimeout(() => r.active?.postMessage('warm'), 2500)).catch(() => {});
 }

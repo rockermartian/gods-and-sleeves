@@ -1,11 +1,35 @@
 # Gods & Sleeves
 
-Jeu de cartes mythologique en PWA, jouable sur mobile en mode portrait contre un bot à trois niveaux.
-Rassemblez les éléments, vénérez les Dieux de l'Olympe, glissez vos cartes dans des sleeves et finissez avec le plus de Drachmes avant l'arrivée de la Kère du Chaos.
+**[▶ Jouer maintenant](https://rockermartian.github.io/gods-and-sleeves/)** · gratuit, sans compte, sur téléphone ou ordinateur
 
-Projet personnel. **Tous droits réservés** : toute reproduction, complète ou partielle, est interdite. Voir [LICENSE](LICENSE).
+Un jeu de cartes mythologique à jouer contre un bot. Rassemblez les éléments, vénérez les Dieux de l'Olympe, glissez vos cartes dans des sleeves et finissez avec le plus de Drachmes avant l'arrivée de la Kère du Chaos.
 
-## Lancer le jeu
+![Écran titre, plateau de jeu, arrivée de Poséidon et d'Arès](docs/apercu.webp)
+
+## Le jeu
+
+- Un bot à trois niveaux : Mortel, Héros, Olympien.
+- Trois durées de partie : courte, normale, complète.
+- Dieux, Titans, héros et créatures, chacun avec sa mise en scène.
+- Une collection pour regarder toutes les cartes en grand, et les règles dans le jeu.
+- Une partie interrompue se reprend là où elle s'était arrêtée.
+
+À chaque tour, une seule action :
+
+1. **Piocher** deux éléments dans la rivière, ou une seule Foudre, ou une seule sleeve bonus.
+2. **Vénérer** un personnage en payant son coût en éléments : il rapporte des Drachmes et déclenche son effet.
+3. **Sleever** un de vos personnages contre des Drachmes, pour le protéger et gagner un bonus.
+
+## Installer le jeu sur son téléphone
+
+Ouvrez le [lien du jeu](https://rockermartian.github.io/gods-and-sleeves/), puis :
+
+- **iPhone (Safari)** : bouton Partager, puis « Sur l'écran d'accueil ».
+- **Android (Chrome)** : menu ⋮, puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».
+
+Une fois les images chargées, le jeu fonctionne sans connexion. Les parties sont enregistrées sur l'appareil, rien n'est envoyé ailleurs.
+
+## Développement
 
 Node.js 20 ou plus récent suffit, il n'y a aucune dépendance à installer.
 
@@ -15,9 +39,9 @@ npm test         # tests du moteur de règles et du bot
 npm run build    # régénère sw.js, à faire après chaque changement de fichier
 ```
 
-Le jeu est un site statique à chemins relatifs : il fonctionne à la racine d'un domaine comme dans un sous-dossier. Une fois ouvert en HTTPS, il s'installe sur l'écran d'accueil et se joue hors ligne.
+Le jeu est un site statique à chemins relatifs, publié par GitHub Pages depuis la branche `main`.
 
-## Organisation
+### Organisation
 
 | Fichier | Rôle |
 | --- | --- |
@@ -32,7 +56,7 @@ Le jeu est un site statique à chemins relatifs : il fonctionne à la racine d'u
 | `tools/build_cutouts.py` | Détoure les personnages des cartes (`assets/cut/`) |
 | `tools/` | Conversion des images, serveur local, génération du service worker |
 
-## Effets visuels
+### Effets visuels
 
 Silhouettes cernées d'encre, quatre tons par effet et dessins renouvelés douze fois par seconde, sur un plateau de pierre et de bronze. Sans WebGL2, le jeu garde les particules et la mise en scène. La définition des shaders baisse d'elle-même si l'appareil peine.
 
@@ -52,3 +76,7 @@ Le livret laisse quelques points ouverts ou se contredit. Voici ce que fait le j
 - **Phénix et Chimère** reprennent la dernière carte de la défausse Mythologie.
 - **Impasse** : si plus personne n'a de Drachme et que toute la rivière en réclame une, elle est renouvelée.
 - **Durée** : « Complète » suit le livret. « Normale » et « Courte » retirent des cartes Mythologie au hasard.
+
+## Licence
+
+**Tous droits réservés.** Le code est visible, mais ce n'est pas un projet libre : toute reproduction, complète ou partielle, du code, des règles, des textes ou des illustrations est interdite sans accord écrit. Voir [LICENSE](LICENSE). Les polices gardent leur propre licence, voir [THIRD_PARTY.md](THIRD_PARTY.md).

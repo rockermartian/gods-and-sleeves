@@ -41,7 +41,7 @@ npm test         # tests du moteur de règles et du bot
 npm run build    # régénère sw.js, à faire après chaque changement de fichier
 ```
 
-Le jeu est un site statique à chemins relatifs, publié par GitHub Pages. `tools/pages.sh` copie la branche `main` vers `gh-pages`, que Pages met en ligne. Le dossier `v2/` renvoie simplement l'ancienne adresse de test vers le jeu.
+Le jeu est un site statique à chemins relatifs, publié par GitHub Pages depuis la branche `main`. Le dossier `v2/` renvoie simplement l'ancienne adresse de test vers le jeu.
 
 ### Organisation
 

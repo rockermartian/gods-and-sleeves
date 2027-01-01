@@ -5,7 +5,8 @@ import { join } from 'node:path';
 const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p.replaceAll('\\', '/')]; });
 const all = ['index.html', 'manifest.webmanifest', ...['css', 'js', 'assets'].flatMap(walk)].sort();
 const h = createHash('sha256'); all.forEach((f) => h.update(f).update(readFileSync(f)));
-const core = ['./', ...all.filter((f) => !f.includes('/lg/'))], lg = all.filter((f) => f.includes('/lg/'));
+const big = (f) => f.includes('/lg/') || f.includes('/cut/');
+const core = ['./', ...all.filter((f) => !big(f))], lg = all.filter(big);
 writeFileSync('sw.js', `// Fichier généré par tools/build-sw.js : ne pas modifier à la main.
 const V = 'gs-${h.digest('hex').slice(0, 12)}';
 const CORE = ${JSON.stringify(core)};

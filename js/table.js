@@ -1,23 +1,30 @@
 // Plateau : chaque carte visible est un élément unique, positionné en unités « u » (scène de 390 u de large).
 import { CARD, isElem, typeOf } from './cards.js';
 import { score, sleevable, payment } from './engine.js';
+import { PAL, setAuras, setRate } from './fx.js';
 
 export const SW = 390, BASE = 88, RATIO = 1040 / 674;
 export const img = (c, size = 'sm') => `assets/cards/${size}/${CARD[c].img}.webp`;
+const CUTS = ['dieu', 'titan', 'heros', 'creature'];
+/** Personnage détouré de la carte (ou son décor vide), s'il existe. */
+export const hasCut = (c) => CUTS.includes(CARD[c].fam) && CARD[c].id !== 'heros-phoenix';
+export const cut = (id, bg = '') => `assets/cut/${id}${bg}.webp`;
 const BACK = { M: 'verso-mythologie', E: 'verso-elements', S: 'verso-sleeves' };
 export const el = (cls, html = '', tag = 'div') => { const n = document.createElement(tag); if (cls) n.className = cls; if (html) n.innerHTML = html; return n; };
 
 export const stage = { u: 1, H: 700, x: 0, y: 0 };
 export let Z = {}; // zones
 let root, cards = new Map(), last = new Map(), prev = null, bits = {};
-export const speed = { k: 1 };
+let pace = 1;
+export const speed = { get k() { return pace; }, set k(v) { pace = v; setRate(Math.min(2.2, 1 / v)); } };
 export const T = (ms) => ms * speed.k;
 export const wait = (ms) => new Promise((r) => setTimeout(r, T(ms)));
 
 export function mount(node) {
   root = node; cards = new Map(); last = new Map(); prev = null;
   root.innerHTML = '';
-  const s = (k, cls) => { bits[k] = el(cls); root.append(bits[k]); };
+  const under = document.querySelector('#under'); under.innerHTML = '';
+  const s = (k, cls) => { bits[k] = el(cls); (k[1] === '-' ? under : root).append(bits[k]); };
   ['opp', 'myth', 'market', 'me'].forEach((k) => s(`z-${k}`, `zone z-${k}`));
   ['dM', 'dE', 'dS', 'xM', 'xE'].forEach((k) => s(k, `pile p-${k}`));
   bits.dM.innerHTML = `<img src="assets/cards/sm/${BACK.M}.webp" alt=""><b></b>`;
@@ -34,6 +41,7 @@ export function resize() {
   stage.u = u; stage.H = Math.min(vh / u, 860); stage.x = (vw - SW * u) / 2; stage.y = st + (vh - stage.H * u) / 2;
   document.documentElement.style.setProperty('--u', `${u}px`);
   root.parentElement.style.cssText = `width:${SW * u}px;height:${stage.H * u}px;left:${stage.x}px;top:${stage.y}px`;
+  document.querySelector('#auras').style.cssText = `left:${-stage.x}px;top:${-stage.y}px;width:${innerWidth}px;height:${innerHeight}px`;
   // l'espace en trop agrandit d'abord les cartes, puis les intervalles
   const S = stage.H - 700, mk = Math.min(18, S * 0.14), me = Math.min(18, S * 0.15), op = Math.min(12, S * 0.09), lift = Math.min(12, S * 0.1);
   const g = (S - 2 * mk - me - op - lift) / 5;
@@ -69,7 +77,7 @@ export const pileOf = (c, discard) => {
   if (t === 'E') return { x: discard ? SW - Z.mx : Z.mx, y: Z.elem.y + Z.elem.h / 2, s: Z.ms };
   return { x: discard ? SW - Z.mx : Z.mx, y: Z.slv.y + Z.slv.h / 2, s: Z.ms };
 };
-export const handPos = (p) => toScreen(p ? { x: 262, y: 22 } : { x: SW / 2, y: Z.hand.y + 40 });
+export const handPos = (p) => toScreen(p ? { x: 258, y: 22 } : { x: SW / 2, y: Z.hand.y + 40 });
 export const coinPos = (p) => { const r = document.querySelector(p ? '#opp-coins' : '#me-coins').getBoundingClientRect(); return { x: r.left + 12, y: r.top + r.height / 2 }; };
 
 function make(c) {
@@ -95,8 +103,8 @@ function layout(s) {
   const hand = s.p[0].hand.slice().sort((a, b) => order(a) - order(b)), n = hand.length;
   const gap = n > 1 ? Math.min(46, 312 / (n - 1)) : 0, x0 = (SW - gap * (n - 1)) / 2;
   hand.forEach((c, i) => { const k = i - (n - 1) / 2; m.set(c, { x: x0 + gap * i, y: Z.hand.y + 54 + k * k * 0.9, r: k * Math.min(3.2, 20 / n), s: 0.75, z: 60 + i, zone: 'h' }); });
-  const oh = s.p[1].hand, og = Math.min(11, 96 / Math.max(1, oh.length - 1));
-  oh.forEach((c, i) => m.set(c, { x: 262 + (i - (oh.length - 1) / 2) * og, y: 22, r: (i - (oh.length - 1) / 2) * 3, s: 0.24, z: 30 + i, zone: 'hO', hide: true }));
+  const oh = s.p[1].hand, og = Math.min(10, 78 / Math.max(1, oh.length - 1));
+  oh.forEach((c, i) => m.set(c, { x: 258 + (i - (oh.length - 1) / 2) * og, y: 22, r: (i - (oh.length - 1) / 2) * 3, s: 0.24, z: 30 + i, zone: 'hO', hide: true }));
   return m;
 }
 const tf = (p) => `translate3d(${p.x * stage.u}px,${p.y * stage.u}px,0) rotate(${p.r || 0}deg) scale(${p.s})`;
@@ -136,6 +144,7 @@ export function render(s, { d = 380, stagger = 45 } = {}) {
   }
   last = new Map([...last, ...m]); for (const c of last.keys()) if (!m.has(c)) last.get(c).zone = '';
   // pioches, défausses et compte à rebours de la fin des temps
+  for (const [k, n] of [['dE', s.dE.length], ['dS', s.dS.length], ['xE', s.xE.length]]) bits[k].style.setProperty('--n', Math.min(5, Math.ceil(n / 12)));
   bits.dM.querySelector('b').textContent = s.dM.length; bits.dE.querySelector('b').textContent = s.dE.length; bits.dS.querySelector('b').textContent = s.dS.length;
   const top = (a) => (a.length ? `<img src="${img(a[a.length - 1])}" alt=""><b>${a.length}</b>` : '<em></em>');
   bits.xM.innerHTML = top(s.xM); bits.xE.innerHTML = top(s.xE);
@@ -181,6 +190,18 @@ export function highlight(s, active) {
     n.classList.toggle('can', can); n.classList.toggle('pick', pick);
     n.classList.toggle('dimmed', !!(active && active.has && !pick && (z === 'rM' || z === 'rE' || z === 'rS')));
   }
+  auras();
+}
+/** Flammèches autour des cartes jouables (toutes, sauf celle que l'on tient). */
+export function auras(except = null) {
+  const list = [], u = stage.u;
+  for (const [c, n] of cards) {
+    const can = n.classList.contains('can'), pick = n.classList.contains('pick'), p = last.get(c);
+    if (c === except || !p || !(can || pick)) continue;
+    const q = toScreen(p), k = BASE * p.s * u, E = p.zone === 'rE';
+    list.push({ x: q.x, y: q.y, w: k, h: k * RATIO, r: (p.r || 0) * Math.PI / 180, z: (pick ? 9 : E ? 4.5 : p.zone === 'rS' ? 7 : 10) * u, pal: pick ? PAL.verre : E ? PAL.air : p.zone === 'rS' ? PAL.zeus : PAL.or });
+  }
+  setAuras(list);
 }
 /** Fait voler la carte en éclats. */
 export function shatter(c) {

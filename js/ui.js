@@ -1,6 +1,6 @@
 // Panneaux, aperçu de carte en relief, sélecteurs.
 import { CARD, EL, EL_NAME, FAMILY } from './cards.js';
-import { img, el, T } from './table.js';
+import { img, el, T, cut, hasCut } from './table.js';
 
 const $ = (q, r = document) => r.querySelector(q);
 export const medal = (e) => `<img class="md" src="assets/ui/el-${e === 5 ? 'sleeve' : EL[e]}.webp" alt="${EL_NAME[e]}">`;
@@ -32,10 +32,10 @@ function tilt(box, card) {
 /** Affiche une carte en grand. actions : [{label, cls, fn}] */
 export function inspect(c, { sleeve = null, have = null, note = '', actions = [] } = {}) {
   closeInspect?.();
-  const d = CARD[c], o = el('inspect');
+  const d = CARD[c], o = el(`inspect f-${d.fam}`);
   const foil = d.fam === 'dieu' || d.fam === 'titan' || sleeve !== null || d.god;
   o.innerHTML = `<div class="big3d"><div class="big f-${d.fam} ${d.fam === 'sleeve' ? 'glass' : ''}"><img src="${img(c)}" alt=""><img class="hd" src="${img(c, 'lg')}" alt="${d.name}">
-    ${sleeve !== null ? `<img class="hd slvimg" src="${img(sleeve, 'lg')}" alt="">` : ''}${foil ? '<div class="foil"></div>' : ''}<div class="glare"></div></div></div>
+    ${hasCut(c) ? `<img class="pbg" src="${cut(d.id, '-bg')}" alt=""><img class="pcut" src="${cut(d.id)}" alt="">` : ''}${sleeve !== null ? `<img class="hd slvimg" src="${img(sleeve, 'lg')}" alt="">` : ''}${foil ? '<div class="foil"></div>' : ''}<div class="glare"></div></div></div>
     <div class="info"><div class="ih"><h3>${d.name}</h3><span class="fam f-${d.fam}">${FAMILY[d.fam]}</span></div>
     <div class="ic">${costHtml(d, have)}${d.val ? `<span class="gain">Rapporte ${coinI(d.val)}</span>` : d.endVal ? `<span class="gain">Fin de partie ${coinI(d.endVal)}</span>` : ''}</div>
     <p>${d.text}</p>${sleeve !== null ? `<p class="sl"><b>${CARD[sleeve].name}.</b> ${CARD[sleeve].text}</p>` : ''}${note ? `<p class="note">${note}</p>` : ''}</div><div class="acts"></div>`;
@@ -107,7 +107,7 @@ export function choose({ title, sub, options, cancel }) {
 
 // ---------- Bannières ----------
 export async function banner(html, cls = '', ms = 800) {
-  const b = el(`banner ${cls}`, `<div>${html}</div>`); $('#overlay').append(b);
+  const b = el(`banner ${cls}`, `<i class="stroke"></i><div>${html}</div>`); $('#overlay').append(b);
   await new Promise((r) => setTimeout(r, T(ms))); b.classList.add('out'); setTimeout(() => b.remove(), 260);
 }
 export function pop(html, at, cls = '', ms = 950) {

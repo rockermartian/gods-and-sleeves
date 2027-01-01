@@ -7,22 +7,28 @@ import { opts, stats, saveOpts, saveStats, saveGame, clearGame, loadGame } from 
 import { RULES } from './rules.js';
 import { think } from './ai.js';
 
-const { T, wait, el, img, screenOf, speed } = tb;
+const { T, wait, el, img, cut, hasCut, screenOf, speed } = tb;
 const $ = (q, r = document) => r.querySelector(q);
 export const BOTS = [
   { name: 'Ulysse', lvl: 'Facile', rank: 'Mortel', img: 'heros-ulysse', txt: 'Il débute, se trompe souvent et ne vous gêne guère.' },
   { name: 'Héraclès', lvl: 'Moyen', rank: 'Héros', img: 'heros-heracles', txt: 'Il vise les bonnes cartes et sait quand vous attaquer.' },
   { name: 'Zeus', lvl: 'Difficile', rank: 'Olympien', img: 'dieu-zeus', txt: 'Il anticipe plusieurs tours et ne laisse rien passer.' },
 ];
+let dropAt = null;
 let G = null, level = 1, busy = true, token = 0, logs = [], shown = [0, 0], worker = null, jobs = new Map(), jobId = 0;
 const say = (t, p) => { logs.push({ t, p }); if (logs.length > 120) logs.shift(); };
 const who = (p) => (p ? BOTS[level].name : 'Vous');
 const buzz = (ms) => { if (opts.vibrate) navigator.vibrate?.(ms); };
+/** Coup de caméra : la table recule, tremble et se recale. */
 function shake(n) {
   if (opts.low || n < 1) return;
-  const k = []; for (let i = 0; i < 9; i++) { const f = n * (1 - i / 9); k.push({ transform: `translate(${(Math.random() - 0.5) * 2 * f}px,${(Math.random() - 0.5) * 2 * f}px) rotate(${(Math.random() - 0.5) * f * 0.06}deg)` }); }
-  k.push({ transform: 'none' }); $('#stage').animate(k, { duration: 420 }); if (n > 6) buzz(Math.min(60, n * 4));
+  const k = [{ transform: `scale(${1 + n * 0.0042})` }]; for (let i = 1; i < 10; i++) { const f = n * (1 - i / 10) ** 1.4; k.push({ transform: `translate(${(Math.random() - 0.5) * 2 * f}px,${(Math.random() - 0.5) * 2 * f}px) rotate(${(Math.random() - 0.5) * f * 0.07}deg) scale(${1 + f * 0.0042})` }); }
+  k.push({ transform: 'none' }); for (const q of ['#stage', '#heroes']) $(q).animate(k, { duration: 260 + n * 16 }); if (n > 6) buzz(Math.min(60, n * 4));
 }
+/** Deux images en négatif au moment de l'impact. */
+function inkFlash(ms = 85) { if (!opts.flash || opts.low) return; document.body.classList.add('inkflash'); setTimeout(() => document.body.classList.remove('inkflash'), ms); }
+const skin = (n, pal) => { pal.forEach((c, i) => n.style.setProperty(`--p${i}`, c)); return n; };
+const EP = ['terre', 'eau', 'air', 'feu', 'foudre', 'or'], elPal = (c) => fx.PAL[EP[CARD[c].el]] || fx.PAL.or;
 
 // ---------- Bot dans un worker ----------
 function initWorker() {
@@ -38,22 +44,31 @@ async function botMove(s) {
 }
 
 // ---------- Déroulement ----------
-function start(s, lvl) {
+function start(s, lvl, fresh = false) {
   G = s; level = lvl; token++; logs = []; shown = [s.p[0].coins, s.p[1].coins];
   document.body.classList.toggle('moon', s.moon);
   show('game');
-  $('#opp-face').style.backgroundImage = `url(assets/cards/sm/${BOTS[level].img}.webp)`;
   $('#opp-name').innerHTML = `${BOTS[level].name}<small>${BOTS[level].lvl}</small>`;
+  $('#opp-face i').style.backgroundImage = `url(assets/cards/sm/${BOTS[level].img}.webp)`;
   tb.mount($('#table')); tb.resize();
   fx.setAmbient(s.moon ? AMB.moon : AMB.game);
   busy = true;
   const k = token;
-  tb.render(G, { d: 520, stagger: 60 }).then(async () => { if (k !== token) return; hud(G); await banner(G.turn ? `${who(1)} commence` : 'À vous de jouer', G.turn ? 'foe' : '', 700); next(k); });
+  hud(G);
+  (fresh ? versus() : Promise.resolve()).then(() => (k === token ? tb.render(G, { d: 520, stagger: 60 }) : 0)).then(async () => { if (k !== token) return; hud(G); await banner(G.turn ? `${who(1)} commence` : 'À vous de jouer', G.turn ? 'foe' : '', 700); next(k); });
 }
 const AMB = {
-  home: { rate: 14, up: true, colors: ['#ff9a3a', '#ffd06a', '#7fc8ff'] }, game: { rate: 3.5, up: true, colors: ['#ffb45a', '#ffd98a', '#6aa8ff'] },
-  moon: { rate: 10, up: true, colors: ['#ff3b3b', '#ff7a3a', '#a01530'] },
+  home: { rate: 16, pal: [fx.PAL.feu, fx.PAL.or, fx.PAL.zeus] }, game: { rate: 4, pal: [fx.PAL.or, fx.PAL.azur, fx.PAL.or] }, moon: { rate: 14, pal: [fx.PAL.titan, fx.PAL.feu, fx.PAL.sang] },
 };
+/** Entrée en scène de l'adversaire. */
+async function versus() {
+  const b = BOTS[level], pal = fx.PAL[['azur', 'or', 'zeus'][level]], W = innerWidth, H = innerHeight;
+  const o = skin(el('versus', `<img src="${cut(b.img)}" alt=""><div class="cap poster"><i class="stroke"></i><h2 style="--len:${b.name.length}">${letters(b.name)}</h2><p>${b.rank}, niveau ${b.lvl.toLowerCase()}</p></div>`), pal);
+  dim(true); await loaded(cut(b.img), 700); $('#heroes').append(o);
+  fx.blot(W / 2, H * 0.4, pal, Math.max(W * 0.72, H * 0.36), 1.9); fx.sunrays(W / 2, H * 0.4, pal, H * 0.6, 1.9, 0.3, 0.8); setTimeout(() => { if (level === 2) fx.homeBolt(W * 0.6, H * 0.34); fx.shock(W / 2, H * 0.4, pal, H * 0.3, 0.5); fx.shards(W / 2, H * 0.4, pal, 18); shake(7); }, T(190));
+  await Promise.race([wait(1650), new Promise((r) => { o.onclick = r; $('#dim').onclick = r; })]);
+  o.classList.add('leave'); dim(false); setTimeout(() => o.remove(), 300); await wait(160);
+}
 
 async function step(m) {
   const k = token, evs = [];
@@ -195,8 +210,8 @@ function gestures() {
   const t = $('#table');
   let g = null;
   t.addEventListener('pointerdown', (e) => {
-    if (busy && actor(G) === 1) speed.k = 0.3; // toucher l'écran accélère les animations
-    const n = e.target.closest('.card'); if (!n || n.classList.contains('down')) { if (e.target.closest('.p-xM')) discard(); return; }
+    if (busy && G && !G.over) speed.k = Math.min(speed.k, 0.32); // toucher l'écran accélère la mise en scène
+    const n = e.target.closest('.card'); if (!n || n.classList.contains('down')) { if (e.target.closest('.p-xM')) discard(); else fx.tapAt(e.clientX, e.clientY); return; }
     g = { n, c: +n.dataset.c, x: e.clientX, y: e.clientY, z: n.dataset.zone, drag: false, id: e.pointerId, t: setTimeout(() => { if (g && !g.drag) { const c = g.c; g = null; inspect(c, { sleeve: [...G.p[0].board, ...G.p[1].board].find((b) => b.c === c)?.s ?? null }); } }, 420) };
   });
   t.addEventListener('pointermove', (e) => {
@@ -206,11 +221,12 @@ function gestures() {
       const ok = !busy && actor(G) === 0 && ((['rM', 'rS'].includes(g.z) && !G.pend) || (g.z === 'rE' && !G.pend) || (g.n.classList.contains('pick') && g.z[0] === 'r'));
       clearTimeout(g.t);
       if (!ok) { g = null; return; }
-      g.drag = true; g.n.setPointerCapture?.(g.id); g.n.classList.add('drag'); $('#stage').classList.add('dropping'); g.n.style.transition = 'none'; g.n.style.zIndex = 200; g.lx = e.clientX;
+      g.drag = true; g.n.setPointerCapture?.(g.id); g.n.classList.add('drag'); $('#stage').classList.add('dropping'); g.n.style.transition = 'none'; g.n.style.zIndex = 200; g.lx = e.clientX; g.tx = e.clientX; g.ty = e.clientY; tb.auras(g.c);
     }
     if (g.drag) {
       const p = tb.pos(g.c), u = tb.stage.u, vx = Math.max(-18, Math.min(18, (e.clientX - g.lx) * 1.6)); g.lx = e.clientX;
       g.n.style.transform = `translate3d(${p.x * u + dx}px,${p.y * u + dy}px,0) rotate(${vx * 0.5}deg) scale(${Math.max(p.s, 0.8) * 1.12})`;
+      if (Math.hypot(e.clientX - g.tx, e.clientY - g.ty) > 26) { g.tx = e.clientX; g.ty = e.clientY; fx.burst(e.clientX, e.clientY, fx.palOf(CARD[g.c]), 3, { speed: 90, size: 3.4, life: 0.5, g: 120 }); }
       $('#stage').classList.toggle('over', dropY(e));
     }
   });
@@ -223,6 +239,7 @@ function gestures() {
     const back = () => tb.render(G, { d: 240 }).then(() => refreshHi());
     if (e.type !== 'pointerup' || !dropY(e)) { back(); return; }
     const d = CARD[q.c];
+    dropAt = { c: q.c, x: e.clientX, y: e.clientY };
     if (G.pend) { step({ t: 'pick', c: q.c }); return; }
     if (q.z === 'rE') step({ t: 'take', c: q.c });
     else if (q.z === 'rM') { if (q.n.classList.contains('can')) buy(q.c); else { back(); toast('Coût : ' + costText(d)); } } else if (q.n.classList.contains('can')) buySleeve(q.c); else { back(); toast(sleevable(G.p[0]).length ? `Coût : ${d.price} Drachmes` : 'Vénérez d’abord un personnage à sleever.'); }
@@ -238,12 +255,13 @@ function count(id, p, v) {
   const n = $(id), from = shown[p]; shown[p] = v;
   if (from === v) { n.textContent = v; return; }
   const t0 = performance.now(), d = T(420), f = (t) => { const k = Math.min(1, (t - t0) / d); n.textContent = Math.round(from + (v - from) * k); if (k < 1 && shown[p] === v) requestAnimationFrame(f); };
+  n.parentElement.animate([{ transform: 'scale(1.28)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,1.6,.4,1)' });
   requestAnimationFrame(f);
 }
 function hud(s) {
   count('#me-coins b', 0, s.p[0].coins); count('#opp-coins b', 1, s.p[1].coins);
   $('#opp-hand').textContent = s.p[1].hand.length;
-  $('#acts').innerHTML = s.turn === 0 ? '<i></i>'.repeat(Math.max(0, Math.min(5, s.acts))) : '';
+  $('#token').classList.toggle('foe', s.turn === 1); $('#token b').textContent = s.turn === 0 && s.acts > 1 ? s.acts : '';
   $('#stage').dataset.turn = s.turn;
   $('#opp-skip').hidden = !s.p[1].skip; $('#me-skip').hidden = !s.p[0].skip;
 }
@@ -252,63 +270,95 @@ function hud(s) {
 const center = () => ({ x: innerWidth / 2, y: innerHeight * 0.42 });
 function loaded(src, ms = 260) { return Promise.race([new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = src; }), new Promise((r) => setTimeout(r, ms))]); }
 function hero(c, sleeve = null) { // grande carte flottante, alignée au départ sur la carte du plateau
-  const d = CARD[c], w = Math.min(innerWidth * 0.56, innerHeight * 0.34), h = el(`hero f-${d.fam} ${d.fam === 'sleeve' ? 'glass' : ''}`);
-  h.style.cssText = `width:${w}px;height:${w * tb.RATIO}px`;
-  h.innerHTML = `<img src="${img(c)}" alt=""><img src="${img(c, 'lg')}" alt="">${sleeve !== null ? `<img class="sv" src="${img(sleeve)}" alt="">` : ''}<div class="sheen"></div>`;
+  const d = CARD[c], w = Math.min(innerWidth * 0.58, innerHeight * 0.34), h = skin(el(`hero f-${d.fam} ${d.fam === 'sleeve' ? 'glass' : ''}`), fx.palOf(d));
+  h.style.cssText += `;width:${w}px;height:${w * tb.RATIO}px`;
+  h.innerHTML = `<div class="hc"><img src="${img(c)}" alt=""><img src="${img(c, 'lg')}" alt="">${hasCut(c) ? `<img class="pbg" src="${cut(d.id, '-bg')}" alt=""><img class="pcut" src="${cut(d.id)}" alt="">` : ''}${sleeve !== null ? `<img class="sv" src="${img(sleeve)}" alt="">` : ''}<div class="sheen"></div></div>`;
   $('#heroes').append(h);
-  const at = (p, s, r = 0) => `translate(${p.x - w / 2}px,${p.y - w * tb.RATIO / 2}px) perspective(900px) rotateY(${r}deg) scale(${s})`;
+  const at = (p, s, r = 0, z = 0) => `translate(${p.x - w / 2}px,${p.y - w * tb.RATIO / 2}px) perspective(900px) rotateY(${r}deg) rotateZ(${z}deg) scale(${s})`;
   const small = (c2) => { const p = tb.pos(c2); return (tb.BASE * (p?.s || 0.6) * tb.stage.u) / w; };
-  return { h, w, at, small, go: (a, b, ms, easing = 'cubic-bezier(.2,.85,.25,1)') => h.animate([{ transform: a }, { transform: b }], { duration: T(ms), easing, fill: 'forwards' }).finished };
+  const run = (k, ms, easing) => h.animate(k.map((t) => (typeof t === 'string' ? { transform: t } : t)), { duration: T(ms), easing, fill: 'forwards' }).finished;
+  return { h, w, at, small, run, go: (a, b, ms, easing = 'cubic-bezier(.2,.85,.25,1)') => run([a, b], ms, easing) };
 }
 const dim = (on) => $('#dim').classList.toggle('on', on);
+const letters = (t) => `<span class="sr">${t}</span>${[...t].map((x, i) => `<b aria-hidden="true" style="--i:${i}">${x === ' ' ? '&nbsp;' : x}</b>`).join('')}`;
+/** Nom de la carte peint au pinceau, avec son effet. */
+function caption(d, y, pal, text, cls = '', name = d?.name) {
+  const n = skin(el(`cap ${cls}`, `<i class="stroke"></i><h2 style="--len:${name.length}">${letters(name)}</h2>${text ? `<p>${text}</p>` : ''}`), pal);
+  n.style.top = `${y}px`; $('#overlay').append(n);
+  return () => { n.classList.add('out'); setTimeout(() => n.remove(), 200); };
+}
+/** Le personnage quitte sa carte et prend tout l'écran. */
+function giant(c, H, mid) {
+  const i = el('giant', '', 'img'); i.src = cut(CARD[c].id); if (!i.complete || !i.naturalWidth) return null;
+  const W = innerWidth, gw = Math.min(W * 1.12, innerHeight * 0.6), r = 630 / 674 * H.w / gw, gh = gw * 640 / 630; i.style.width = `${gw}px`;
+  const at = (x, y, s) => `translate(${x - gw / 2}px,${y - gh / 2}px) scale(${s})`, a = at(mid.x, mid.y - H.w * tb.RATIO / 2 + 328 / 1040 * H.w * tb.RATIO, r), b = at(W / 2, innerHeight * 0.645 - gh / 2, 1), b2 = at(W / 2, innerHeight * 0.645 - gh / 2 - 6, 1.035);
+  $('#heroes').append(i);
+  H.h.classList.add('empty');
+  i.animate([{ transform: a }, { transform: at(W / 2, innerHeight * 0.645 - gh / 2, 1.1), offset: 0.55, easing: 'ease-out' }, { transform: b }], { duration: T(340), easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' });
+  const float = setTimeout(() => i.animate([{ transform: b }, { transform: b2 }], { duration: T(2200), easing: 'ease-out', fill: 'forwards' }), T(345));
+  return async () => { clearTimeout(float); await i.animate([{ transform: b2 }, { transform: a }], { duration: T(230), easing: 'cubic-bezier(.6,0,.8,.4)', fill: 'forwards' }).finished; H.h.classList.remove('empty'); i.remove(); };
+}
+/** La carte prend de la hauteur, puis frappe la table. */
+async function slam(H, c, mid, pal, hard = 1) {
+  const to = screenOf(c), k = H.small(c);
+  await H.run([H.at(mid, 1), H.at({ x: to.x, y: to.y - 20 }, k * 1.7, 0, to.x > mid.x ? 5 : -5)], 290, 'cubic-bezier(.45,.05,.5,1)');
+  await H.run([H.at({ x: to.x, y: to.y - 20 }, k * 1.7, 0, to.x > mid.x ? 5 : -5), H.at(to, k)], 105, 'cubic-bezier(.7,0,1,.7)');
+  tb.ghost(c, false); H.h.remove(); thud(c, pal, hard);
+}
+function thud(c, pal, hard = 1) {
+  const q = screenOf(c), n = tb.node(c), p = tb.pos(c), w = tb.BASE * (p?.s || 0.6) * tb.stage.u; if (!n) return;
+  fx.slam(q.x, q.y, w, w * tb.RATIO, pal, hard); shake(3 + hard * 4);
+  for (const m of document.querySelectorAll(`#table .card[data-zone="${n.dataset.zone}"]`)) { if (m === n) continue; const a = screenOf(+m.dataset.c), dx = Math.sign(a.x - q.x), f = Math.max(0, 1 - Math.abs(a.x - q.x) / 260); $('.in', m).animate([{ transform: 'none' }, { transform: `translate(${dx * 9 * f}px,${-16 * f}px) rotate(${dx * 4 * f}deg)` }, { transform: 'none' }], { duration: 300, easing: 'ease-out' }); }
+  $('.in', n).animate([{ transform: 'scale(1.06,.9)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,1.8,.4,1)' });
+}
 
 async function showVen(e, s) {
-  const { c, p, paid } = e, d = CARD[c], from = screenOf(c), mid = center();
-  const src = paid.map((x) => [x, p ? tb.handPos(1) : screenOf(x)]);
-  const k0 = (tb.BASE * tb.stage.u), H = hero(c);
+  const { c, p, paid } = e, d = CARD[c], pal = fx.palOf(d), mid = center(), from = dropAt?.c === c ? dropAt : screenOf(c);
+  const big = (d.fam === 'dieu' || d.fam === 'titan') && hasCut(c); dropAt = null;
+  const src = paid.map((x) => ({ from: p ? tb.handPos(1) : screenOf(x), el: CARD[x].el }));
+  const k0 = tb.BASE * tb.stage.u, H = hero(c);
   say(`${who(p)} ${p ? 'vénère' : 'vénérez'} ${d.name}`, p);
-  dim(true); loaded(img(c, 'lg'));
+  dim(true); const pre = Promise.all([loaded(img(c, 'lg'), 500), hasCut(c) ? loaded(cut(d.id), 700) : 0]);
   tb.ghost(c, true); const nd = tb.node(c); if (nd) nd.style.opacity = 0;
   const stay = tb.render(s, { d: 380 }); tb.ghost(c, true); const n2 = tb.node(c); if (n2) { n2.style.opacity = ''; n2.classList.add('ghost'); }
-  await H.go(H.at(from, k0 / H.w), H.at(mid, 1, 0), 420);
-  for (const [x, q] of src) fx.stream(q, mid, fx.COLORS[['terre', 'eau', 'air', 'feu', 'foudre', 'sleeve'][CARD[x].el]], 9, 0.42);
-  if (paid.length) await wait(360);
-  const big = d.fam === 'dieu' || d.fam === 'titan';
-  H.h.classList.add('hit'); shake(fx.signature(d, mid.x, mid.y));
-  const cap = el(`caption f-${d.fam}`, `<h2>${d.name}</h2>${p || big ? `<p>${d.text}</p>` : ''}`); cap.style.top = `${mid.y + H.w * tb.RATIO / 2 + 10}px`; $('#heroes').append(cap);
+  await H.run([H.at(from, k0 / H.w), H.at({ x: (from.x + mid.x) / 2, y: Math.min(from.y, mid.y) - 20 }, 0.9, from.x > mid.x ? -26 : 26), H.at(mid, 1)], 400, 'cubic-bezier(.3,.7,.3,1)');
+  if (src.length) { const t = fx.pay(src, mid, 0.56); H.h.classList.add('charge'); await wait(t * 1000 * 0.96); H.h.classList.remove('charge'); }
+  await pre;
+  const hold = p ? (big ? 1700 : 1250) : big ? 1350 : 640, text = p || big ? d.text : '';
+  H.h.classList.add('hit'); if (big) inkFlash();
+  fx.blot(mid.x, big ? innerHeight * 0.38 : mid.y, pal, big ? Math.max(innerWidth * 0.78, innerHeight * 0.38) : H.w * 1.25, (hold + 300) / 1000);
+  shake(fx.signature(d, mid.x, mid.y)); fx.hitstop(big ? 90 : 45);
+  const back = big ? giant(c, H, mid) : null; if (!back) H.h.classList.add('leap');
+  const clear = caption(d, big ? innerHeight * 0.6 : mid.y + H.w * tb.RATIO / 2 - 8, pal, text, big ? 'poster' : '');
   await stay; hud(s);
-  await wait(p ? 1250 : big ? 950 : 520);
-  cap.classList.add('out'); setTimeout(() => cap.remove(), 200);
-  const dst = tb.node(c) ? screenOf(c) : d.fam === 'event' ? tb.toScreen(tb.pileOf(c, true)) : tb.handPos(p);
-  dim(false);
-  await H.go(H.at(mid, 1), H.at(dst, tb.node(c) ? H.small(c) : 0.1), 330, 'cubic-bezier(.5,0,.7,1)');
-  tb.ghost(c, false); H.h.remove();
-  fx.ring(dst.x, dst.y, fx.COLORS[d.fam], 60, 0.35);
+  await wait(hold);
+  clear(); dim(false); if (back) await back(); H.h.classList.remove('leap');
+  if (tb.node(c)) { await slam(H, c, mid, pal, big ? 1.7 : 1); return; }
+  const dst = d.fam === 'event' ? tb.toScreen(tb.pileOf(c, true)) : tb.handPos(p);
+  await H.go(H.at(mid, 1), H.at(dst, 0.1, 0, 20), 330, 'cubic-bezier(.5,0,.7,1)');
+  tb.ghost(c, false); H.h.remove(); fx.shock(dst.x, dst.y, pal, 60, 0.35);
 }
 async function showSleeve(e, s) {
-  const { c, on, p } = e, d = CARD[c], mid = center(), A = hero(on), B = hero(c);
-  say(`${who(p)} ${p ? 'sleeve' : 'sleevez'} ${CARD[on].name} avec ${d.name}`, p);
+  const { c, on, p } = e, d = CARD[c], mid = center(), A = hero(on), B = hero(c), pal = fx.PAL[EP[d.el]];
+  say(`${who(p)} ${p ? 'sleeve' : 'sleevez'} ${CARD[on].name} avec ${d.name}`, p); dropAt = null;
   const fa = screenOf(on), fb = screenOf(c), up = { x: mid.x, y: mid.y - A.w * 1.75 };
   dim(true); tb.node(on)?.classList.add('ghost'); const n = tb.node(c); if (n) n.style.opacity = 0;
   tb.render(s, { d: 300 }); tb.node(on)?.classList.add('ghost'); n?.classList.add('gone');
   B.h.style.zIndex = 2;
-  await Promise.all([A.go(A.at(fa, A.small(on)), A.at(mid, 1), 400), B.go(B.at(fb, (tb.BASE * tb.Z.ms * tb.stage.u) / B.w), B.at(up, 1.02), 440)]);
-  await wait(120);
+  await Promise.all([A.go(A.at(fa, A.small(on)), A.at(mid, 1), 400), B.run([B.at(fb, (tb.BASE * tb.Z.ms * tb.stage.u) / B.w), B.at(up, 1.02, 180), B.at(up, 1.02, 360)], 560, 'cubic-bezier(.3,.7,.3,1)')]);
   B.h.classList.remove('glass');
-  await B.go(B.at(up, 1.02), B.at(mid, 1), 420, 'cubic-bezier(.6,0,.3,1)');
-  const col = fx.COLORS[['terre', 'eau', 'air', 'feu', 'foudre'][d.el]];
-  A.h.classList.add('hit'); B.h.classList.add('hit'); fx.bloom(mid.x, mid.y, col, 230); fx.ring(mid.x, mid.y, col, 210); fx.ring(mid.x, mid.y, '#ffffff', 150, 0.5, 0.08); fx.burst(mid.x, mid.y, col, 44, { speed: 360 }); fx.flash('#ffffff', 0.22, 0.35); shake(6);
-  const cap = el('caption', `<h2>${d.god ? d.name : 'Sleevée !'}</h2><p>${CARD[on].name} gagne 2 ${EL_NAME[d.el]} et la protection des Dieux.</p>`); cap.style.top = `${mid.y + A.w * tb.RATIO / 2 + 10}px`; $('#heroes').append(cap);
+  await B.go(B.at(up, 1.02, 360), B.at(mid, 1, 360), 300, 'cubic-bezier(.7,0,.9,.6)');
+  A.h.classList.add('hit'); B.h.classList.add('hit'); fx.hitstop(70); fx.blot(mid.x, mid.y, pal, A.w * 1.25, 1.5); fx.sealed(mid.x, mid.y, pal, A.w * 1.05); shake(9);
+  const clear = caption(d, mid.y + A.w * tb.RATIO / 2 - 8, pal, `${CARD[on].name} gagne 2 ${EL_NAME[d.el]} et la protection des Dieux.`, '', d.god ? d.name : 'Sleevée !');
   hud(s);
-  await wait(p ? 1000 : 750);
-  cap.remove(); dim(false);
-  const to = screenOf(on), k = A.small(on);
-  await Promise.all([A.go(A.at(mid, 1), A.at(to, k), 320, 'cubic-bezier(.5,0,.7,1)'), B.go(B.at(mid, 1), B.at(to, k), 320, 'cubic-bezier(.5,0,.7,1)')]);
-  tb.ghost(on, false); A.h.remove(); B.h.remove();
+  await wait(p ? 1100 : 900);
+  clear(); dim(false); B.h.remove(); A.h.querySelector('.hc').insertAdjacentHTML('beforeend', `<img class="sv" src="${img(c)}" alt="">`);
+  await slam(A, on, mid, pal, 1.1);
 }
-async function cine(c, title, text, ms) {
-  const o = el('cine', `<div class="disc" style="background-image:url(${img(c, 'lg')})"></div><h1>${title}</h1><p>${text}</p>`);
-  $('#overlay').append(o); await wait(ms); o.classList.add('out'); setTimeout(() => o.remove(), 500);
+/** Grandes bascules de la partie : lune de sang, fin des temps. */
+async function cine(kind, title, text, ms) {
+  const o = skin(el(`cine ${kind}`, `<img class="disc" src="assets/ui/moon.webp" alt="">${kind === 'kere' ? `<img class="giant" src="${cut('evenement-kere')}" alt="">` : ''}`), fx.PAL.sang);
+  dim(true); $('#heroes').append(o); const clear = caption(null, innerHeight * (kind === 'kere' ? 0.62 : 0.65), fx.PAL.sang, text, 'poster', title); await wait(ms); clear(); o.classList.add('leave'); dim(false); setTimeout(() => o.remove(), 500);
 }
 
 async function play(e, s) {
@@ -319,14 +369,14 @@ async function play(e, s) {
       tb.render(s, { d: 330, stagger: 0 }); hud(s);
       if (e.src === 'river') say(`${who(p)} ${p ? 'prend' : 'prenez'} ${CARD[e.c].name}`, p);
       await wait(e.src === 'deck' ? 170 : 300);
-      if (!p) { const q = screenOf(e.c); fx.burst(q.x, q.y, fx.COLORS[['terre', 'eau', 'air', 'feu', 'foudre', 'sleeve'][CARD[e.c].el]], 10, { speed: 130, size: 4 }); }
+      if (!p) { const q = screenOf(e.c); fx.shock(q.x, q.y, elPal(e.c), 46, 0.3, 0, 5); fx.burst(q.x, q.y, elPal(e.c), 9, { speed: 240, size: 4 }); }
       break;
     }
     case 'refill': tb.render(s, { d: 280 }); await wait(190); break;
     case 'ven': await showVen(e, s); break;
     case 'gain': {
       const to = tb.coinPos(p), a = tb.node(e.c) ? screenOf(e.c) : center();
-      fx.coins(a, to, e.n); pop(`+${e.n}`, { x: a.x, y: a.y - 30 }, 'plus'); await wait(520); hud(s); fx.ring(to.x, to.y, '#ffd84a', 40, 0.35); await wait(160); say(`${who(p)} ${p ? 'gagne' : 'gagnez'} ${e.n} Drachme${e.n > 1 ? 's' : ''}`, p); break;
+      fx.coins(a, to, e.n); pop(`+${e.n}`, { x: a.x, y: a.y - 30 }, 'plus'); await wait(520); hud(s); fx.shock(to.x, to.y, fx.PAL.or, 40, 0.35); await wait(160); say(`${who(p)} ${p ? 'gagne' : 'gagnez'} ${e.n} Drachme${e.n > 1 ? 's' : ''}`, p); break;
     }
     case 'lose': {
       const q = tb.coinPos(p); if (e.n) { fx.spill(q.x, q.y, e.n); pop(`-${e.n}`, { x: q.x + 40, y: q.y + (p ? 34 : -34) }, 'minus'); shake(5); } hud(s); say(`${who(p)} ${p ? 'perd' : 'perdez'} ${e.n} Drachme${e.n > 1 ? 's' : ''}`, p); await wait(620); break;
@@ -334,28 +384,28 @@ async function play(e, s) {
     case 'place': {
       say(`${who(p)} ${p ? 'ajoute' : 'ajoutez'} ${name}`, p);
       tb.render(s, { d: 520 }); await wait(520); const q = tb.node(e.c) ? screenOf(e.c) : tb.handPos(p);
-      fx.ring(q.x, q.y, fx.COLORS[CARD[e.c].fam], 90); fx.burst(q.x, q.y, fx.COLORS[CARD[e.c].fam], 24); pop(name, { x: q.x, y: q.y - 50 }, 'name');
-      if (e.god) { shake(fx.signature(CARD[e.c], innerWidth / 2, innerHeight / 2)); } await wait(420); break;
+      const pal = fx.palOf(CARD[e.c]); if (tb.node(e.c)) thud(e.c, pal, 1.1); else fx.shock(q.x, q.y, pal, 90); pop(name, { x: q.x, y: q.y - 50 }, 'name');
+      if (e.god) { const m = center(), g = CARD[e.c]; shake(fx.signature(g, m.x, m.y)); const clear = caption(g, innerHeight * 0.6, pal, g.text, 'poster'); await wait(1000); clear(); } await wait(380); break;
     }
     case 'kill': {
       const q = screenOf(e.c), by = CARD[e.by], a = tb.node(e.by) ? screenOf(e.by) : center();
       say(`${by.name} défausse ${name}`, 1 - Math.max(0, p));
       tb.node(e.c)?.classList.add('marked'); await wait(300);
-      fx.strike(a, q, by.fam); buzz(40); await wait(130); tb.shatter(e.c); shake(10); pop(name, { x: q.x, y: q.y - 46 }, 'minus'); await wait(420); await tb.render(s, { d: 260 }); hud(s); break;
+      fx.strike(a, q, by); inkFlash(70); fx.hitstop(80); buzz(40); await wait(130); const nk = tb.node(e.c); if (nk && !['titan', 'sleeve'].includes(by.fam) && fx.burn(nk.getBoundingClientRect(), $('img', nk), fx.palOf(by))) { nk.classList.add('gone'); nk.style.opacity = 0; } else tb.shatter(e.c); shake(12); pop(name, { x: q.x, y: q.y - 46 }, 'minus'); await wait(420); await tb.render(s, { d: 260 }); hud(s); break;
     }
     case 'steal': {
       const q = screenOf(e.c); say(`${who(1 - e.from)} ${e.from ? 'prenez' : 'prend'} ${name}`, 1 - e.from);
-      tb.node(e.c)?.classList.add('marked'); fx.stream(tb.node(e.by) ? screenOf(e.by) : center(), q, fx.COLORS[CARD[e.by].fam], 20, 0.45); await wait(460);
-      tb.node(e.c)?.classList.remove('marked'); tb.render(s, { d: 620 }); await wait(620); const z = screenOf(e.c); fx.ring(z.x, z.y, fx.COLORS.legende, 90); pop(name, { x: z.x, y: z.y - 50 }, 'name'); await wait(300); break;
+      tb.node(e.c)?.classList.add('marked'); fx.stream(tb.node(e.by) ? screenOf(e.by) : center(), q, fx.palOf(CARD[e.by]), 14, 0.5); await wait(500);
+      tb.node(e.c)?.classList.remove('marked'); tb.render(s, { d: 620 }); await wait(620); const z = screenOf(e.c); thud(e.c, fx.PAL.jade, 1); pop(name, { x: z.x, y: z.y - 50 }, 'name'); await wait(300); break;
     }
     case 'rob': {
       const a = tb.handPos(1 - p), b = tb.handPos(p); say(`${who(p)} ${p ? 'vole' : 'volez'} ${e.cards.length} carte${e.cards.length > 1 ? 's' : ''}`, p);
-      fx.stream(b, a, '#ff5a5a', 14, 0.35); await wait(330); tb.render(s, { d: 620 }); hud(s); pop(`${e.cards.length} carte${e.cards.length > 1 ? 's' : ''} volée${e.cards.length > 1 ? 's' : ''}`, center(), 'name'); await wait(720); break;
+      fx.stream(b, a, fx.PAL.ares, 10, 0.4); await wait(330); tb.render(s, { d: 620 }); hud(s); pop(`${e.cards.length} carte${e.cards.length > 1 ? 's' : ''} volée${e.cards.length > 1 ? 's' : ''}`, center(), 'name'); await wait(720); break;
     }
     case 'drop': {
       if (e.why === 'limit') { tb.render(s, { d: 260 }); hud(s); await wait(200); break; }
       const q = tb.handPos(p), z = CARD[e.why].id === 'dieu-zeus'; say(`${who(p)} ${p ? 'défausse' : 'défaussez'} ${e.cards.length} carte${e.cards.length > 1 ? 's' : ''}`, p);
-      if (z) { for (let i = 0; i < 5; i++) fx.bolt(q.x + (i - 2) * 60, p ? innerHeight * 0.5 : -20, q.x + (i - 2) * 26, q.y, '#9fd8ff', 0.4, i * 0.05); fx.flash('#cfeaff', 0.3, 0.4); } else fx.burst(q.x, q.y, fx.COLORS[['terre', 'eau', 'air', 'feu', 'foudre', 'sleeve'][CARD[e.cards[0]].el]] || '#fff', 50, { speed: 320 });
+      if (z) { for (let i = 0; i < 5; i++) fx.bolt(q.x + (i - 2) * 60, p ? innerHeight * 0.5 : -20, q.x + (i - 2) * 26, q.y, fx.PAL.zeus, 0.45, i * 0.06, 11); fx.shock(q.x, q.y, fx.PAL.zeus, 170); } else { fx.shock(q.x, q.y, elPal(e.cards[0]), 130); fx.shards(q.x, q.y, elPal(e.cards[0]), 20, 480); }
       shake(8); await wait(200); tb.render(s, { d: 420 }); hud(s); pop(`-${e.cards.length} carte${e.cards.length > 1 ? 's' : ''}`, { x: q.x, y: q.y + (p ? 40 : -60) }, 'minus'); await wait(520); break;
     }
     case 'swap': say('Les mains sont échangées', p); tb.render(s, { d: 800 }); hud(s); pop('Échange des mains', center(), 'name'); await wait(950); break;
@@ -364,14 +414,14 @@ async function play(e, s) {
     case 'skipped': say(`${who(p)} ${p ? 'passe' : 'passez'} ce tour`, p); await banner(`<img src="assets/cards/sm/sablier.webp" alt="">${who(p)} ${p ? 'passe' : 'passez'} ce tour`, 'foe', 900); hud(s); break;
     case 'flush': {
       const q = e.which === 'M' ? { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.myth.y + 60 }).y } : { x: innerWidth / 2, y: tb.toScreen({ x: 0, y: tb.Z.elem.y + tb.Z.elem.h / 2 }).y };
-      say(`La rivière ${e.which === 'M' ? 'Mythologie' : 'Éléments'} est remplacée`, -1); fx.ring(q.x, q.y, '#ffb45a', 260, 0.7); fx.burst(q.x, q.y, '#ffb45a', 40, { speed: 420 }); shake(6); tb.render(s, { d: 420 }); await wait(460); break;
+      say(`La rivière ${e.which === 'M' ? 'Mythologie' : 'Éléments'} est remplacée`, -1); fx.shock(q.x, q.y, fx.PAL.or, 260, 0.6); fx.gusts(fx.PAL.sable, 14, q.y - 70, q.y + 70); shake(6); tb.render(s, { d: 420 }); await wait(460); break;
     }
     case 'stuck': toast('Plus personne ne peut payer : la rivière est renouvelée.'); await wait(700); break;
     case 'sleeve': await showSleeve(e, s); break;
-    case 'blocked': { const q = { x: innerWidth / 2, y: innerHeight * (p ? 0.2 : 0.66) }; fx.ring(q.x, q.y, '#7fd0ff', 120); pop('<i class="ishield"></i>Protégé !', q, 'name'); say(`${who(p)} ${p ? 'est' : 'êtes'} protégé${p ? '' : 's'}`, p); await wait(700); break; }
+    case 'blocked': { const q = { x: innerWidth / 2, y: innerHeight * (p ? 0.2 : 0.66) }; fx.shield(q.x, q.y, fx.PAL.azur, 130, 1, 24); fx.shock(q.x, q.y, fx.PAL.azur, 130, 0.5); pop('<i class="ishield"></i>Protégé !', q, 'name'); say(`${who(p)} ${p ? 'est' : 'êtes'} protégé${p ? '' : 's'}`, p); await wait(700); break; }
     case 'nothing': pop('Sans effet', { x: innerWidth / 2, y: innerHeight * 0.5 }, 'mute', 700); await wait(420); break;
-    case 'moon': document.body.classList.add('moon'); fx.setAmbient(AMB.moon); fx.flash('#ff1a2a', 0.9, 0.6); say('La Lune de Sang se lève', -1); buzz([40, 60, 90]); await cine(LUNE, 'Lune de Sang', 'Le Monde sombre dans les ténèbres. La Fin des Temps approche…', 2400); break;
-    case 'kere': document.body.classList.add('moon'); fx.doom(); shake(20); buzz([90, 50, 160]); say('La Kère du Chaos met fin à la partie', -1); await cine(KERE, 'Kère du Chaos', 'C’est la Fin des Temps !', 2600); break;
+    case 'moon': { say('La Lune de Sang se lève', -1); buzz([40, 60, 90]); fx.flash('#ff1a2a', 0.9, 0.5); const m = center(); fx.sunrays(m.x, m.y, fx.PAL.titan, innerHeight * 0.6, 3, 0.2, 0.9); fx.flame(fx.PAL.titan, 0.26, 2.6); document.body.classList.add('moon'); fx.setAmbient(AMB.moon); await cine('lune', 'Lune de Sang', 'Le Monde sombre dans les ténèbres. La Fin des Temps approche…', 2400); break; }
+    case 'kere': { document.body.classList.add('moon'); say('La Kère du Chaos met fin à la partie', -1); loaded(cut('evenement-kere')); inkFlash(110); fx.doom(); shake(20); buzz([90, 50, 160]); const m = center(); fx.blot(m.x, m.y, fx.PAL.sang, innerHeight * 0.42, 2.9); await cine('kere', 'Kère du Chaos', 'C’est la Fin des Temps !', 2600); break; }
     default:
   }
 }
@@ -381,14 +431,20 @@ function finale() {
   const k = token, { scores: [a, b], winner } = G.over, win = winner === 0;
   if (winner >= 0) { (win ? stats.w : stats.l)[level]++; if (win) stats.best = Math.max(stats.best, a.total); saveStats(); }
   const row = (t, x, y) => `<tr><th>${t}</th><td>${x}</td><td>${y}</td></tr>`;
-  const d = el(`finale ${win ? 'win' : winner < 0 ? 'draw' : 'loss'}`, `<div class="fin"><h1>${win ? 'Victoire' : winner < 0 ? 'Égalité' : 'Défaite'}</h1><p>${win ? 'Vous êtes le favori des dieux.' : winner < 0 ? 'Les dieux n’ont pas tranché.' : `${who(1)} a gagné la faveur des dieux.`}</p>
+  const rank = { dieu: 3, titan: 2, creature: 1, heros: 1.5 }, best = G.p[0].board.filter((x) => hasCut(x.c)).sort((x, y) => (rank[CARD[y.c].fam] + (y.s !== null ? 2 : 0)) - (rank[CARD[x.c].fam] + (x.s !== null ? 2 : 0)))[0];
+  const star = win && best ? CARD[best.c] : null, face = star ? star.id : win ? 'dieu-zeus' : BOTS[level].img;
+  const title = win ? 'Victoire' : winner < 0 ? 'Égalité' : 'Défaite';
+  const d = skin(el(`finale ${win ? 'win' : winner < 0 ? 'draw' : 'loss'}`, `<img class="face" src="${cut(face)}" alt=""><div class="fin"><div class="cap"><i class="stroke"></i><h2>${letters(title)}</h2></div><p>${win ? (star ? `${star.name} vous accorde sa faveur.` : 'Vous êtes le favori des dieux.') : winner < 0 ? 'Les dieux n’ont pas tranché.' : `${who(1)} a gagné la faveur des dieux.`}</p>
     <table><tr><td></td><th>Vous</th><th>${who(1)}</th></tr>${row('Drachmes', a.coins, b.coins)}${row('Domaines', `+${a.domPts}`, `+${b.domPts}`)}${row('Sleeves divines', `+${a.slPts}`, `+${b.slPts}`)}${row('Poisons', `+${a.poison}`, `+${b.poison}`)}
-    <tr class="tot"><th>Total</th><td>${a.total}</td><td>${b.total}</td></tr></table><div class="acts"><button class="btn gold" id="f-again">Rejouer</button><button class="btn" id="f-board">Voir les royaumes</button><button class="btn ghostbtn" id="f-home">Accueil</button></div></div>`);
-  $('#overlay').append(d);
-  d.querySelectorAll('tr').forEach((r, i) => { r.style.animationDelay = `${0.3 + i * 0.22}s`; });
-  if (win) setTimeout(() => k === token && fx.victory(), 1300);
-  $('#f-again').onclick = () => { d.remove(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), level); };
-  $('#f-home').onclick = () => { d.remove(); home(); };
+    <tr class="tot"><th>Total</th><td>${a.total}</td><td>${b.total}</td></tr></table><div class="acts"><button class="btn gold" id="f-again">Rejouer</button><button class="btn" id="f-board">Voir les royaumes</button><button class="btn ghostbtn" id="f-home">Accueil</button></div></div>`), win ? (star ? fx.palOf(star) : fx.PAL.or) : fx.PAL.sang);
+  document.body.classList.add('ending'); $('#heroes').append(d);
+  const roll = (n, v, t0) => setTimeout(() => { const s0 = performance.now(), f = (t) => { const q = Math.min(1, (t - s0) / 900); n.textContent = Math.round(v * (1 - (1 - q) ** 3)); if (q < 1) requestAnimationFrame(f); else if (k === token) { const r = n.getBoundingClientRect(); fx.shock(r.x + r.width / 2, r.y + r.height / 2, fx.PAL.or, 60, 0.4); } }; requestAnimationFrame(f); }, t0);
+  const tot = d.querySelectorAll('.tot td'); [a.total, b.total].forEach((v, i) => { tot[i].textContent = '0'; roll(tot[i], v, 1250 + i * 250); });
+  d.querySelectorAll('tr').forEach((r, i) => { r.style.animationDelay = `${0.35 + i * 0.16}s`; });
+  if (win) fx.victory(star ? fx.palOf(star) : fx.PAL.or); else if (winner === 1) fx.defeat();
+  const gone = () => { document.body.classList.remove('ending'); fx.clearAll(); d.remove(); };
+  $('#f-again').onclick = () => { gone(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), level, true); };
+  $('#f-home').onclick = () => { gone(); home(); };
   $('#f-board').onclick = () => realm(0);
 }
 const seed = () => (Math.random() * 2 ** 31) | 0;
@@ -423,13 +479,13 @@ function menu() {
 function history() { sheet('Historique', `<ol class="log">${logs.slice().reverse().map((l) => `<li class="p${l.p}">${l.t}</li>`).join('') || '<li>Rien pour l’instant.</li>'}</ol>`); }
 function rules() { sheet('Règles du jeu', `<div class="rules">${RULES}</div>`, { cls: 'parch' }); }
 function options() {
-  const O = [['fast', 'Animations rapides', 'Réduit la durée des mises en scène.'], ['low', 'Effets allégés', 'Moins de particules, sans secousses : utile sur un téléphone ancien.'], ['vibrate', 'Vibrations', 'Sur les appareils compatibles.'],
+  const O = [['fast', 'Animations rapides', 'Réduit la durée des mises en scène.'], ['low', 'Effets allégés', 'Moins de particules, sans secousses : utile sur un téléphone ancien.'], ['flash', 'Images d’impact', 'Éclairs et flashs très brefs aux moments forts. À couper en cas de sensibilité à la lumière.'], ['vibrate', 'Vibrations', 'Sur les appareils compatibles.'],
     ['replay', 'Variante « Rejouez »', 'Lion de Némée, Andromède, Cassandre et Biche de Cérynie donnent une action, comme leur pictogramme. Par défaut, le texte de la carte fait foi. S’applique à la prochaine partie.']];
   const b = el('optlist', O.map(([k, t, s]) => `<label><span><b>${t}</b><small>${s}</small></span><input type="checkbox" role="switch" data-k="${k}" ${opts[k] ? 'checked' : ''}></label>`).join(''));
   b.onchange = (e) => { opts[e.target.dataset.k] = e.target.checked; saveOpts(); applyOpts(); };
   sheet('Options', b);
 }
-function applyOpts() { speed.k = opts.fast ? 0.55 : 1; fx.setLow(opts.low); document.body.classList.toggle('low', opts.low); }
+function applyOpts() { speed.k = opts.fast ? 0.55 : 1; fx.setLow(opts.low); fx.setFlashes(opts.flash); document.body.classList.toggle('low', opts.low); }
 function collection() {
   const groups = [['dieu', 'Dieux'], ['heros', 'Héros'], ['creature', 'Créatures'], ['legende', 'Légendes'], ['titan', 'Titans'], ['domaine', 'Domaines'], ['site', 'Cités'], ['divin', 'Éléments divins'], ['poison', 'Poisons'], ['event', 'Événements'], ['sleeve', 'Sleeves']];
   const seen = new Set(), uniq = [...MYTH, ...SLEEVES].filter((c) => !seen.has(CARD[c].id) && seen.add(CARD[c].id));
@@ -444,26 +500,34 @@ function coach() {
 function setup() {
   const b = el('setup');
   const draw = () => {
-    b.innerHTML = `<h4>Adversaire</h4><div class="bots">${BOTS.map((x, i) => `<button data-l="${i}" class="${opts.level === i ? 'on' : ''}"><span class="pf" style="background-image:url(assets/cards/sm/${x.img}.webp)"></span><b>${x.lvl}</b><small>${x.rank}</small></button>`).join('')}</div><p class="sub">${BOTS[opts.level].txt}</p>
+    b.innerHTML = `<h4>Adversaire</h4><div class="bots">${BOTS.map((x, i) => `<button data-l="${i}" class="${opts.level === i ? 'on' : ''}"><span class="pf"><i style="background-image:url(assets/cards/sm/${x.img}.webp)"></i></span><b>${x.lvl}</b><small>${x.rank}</small></button>`).join('')}</div><p class="sub">${BOTS[opts.level].txt}</p>
     <h4>Durée</h4><div class="seg">${Object.keys(LENGTHS).map((k) => `<button data-len="${k}" class="${opts.len === k ? 'on' : ''}">${{ courte: 'Courte', normale: 'Normale', complete: 'Complète' }[k]}</button>`).join('')}</div><p class="sub">${{ courte: 'Environ 40 % de la pioche Mythologie.', normale: 'Environ deux tiers de la pioche Mythologie.', complete: 'Toutes les cartes, comme dans le livret.' }[opts.len]}</p><button class="btn gold wide" id="go">Commencer</button>`;
     b.querySelectorAll('[data-l]').forEach((x) => { x.onclick = () => { opts.level = +x.dataset.l; saveOpts(); draw(); }; });
     b.querySelectorAll('[data-len]').forEach((x) => { x.onclick = () => { opts.len = x.dataset.len; saveOpts(); draw(); }; });
-    $('#go', b).onclick = () => { sh.close(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), opts.level); };
+    $('#go', b).onclick = () => { sh.close(); start(newGame(seed(), { len: opts.len, replay: opts.replay }), opts.level, true); };
   };
   const sh = sheet('Nouvelle partie', b); draw();
 }
 function show(k) { document.body.dataset.screen = k; }
 function home() {
-  token++; G = null; closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false);
+  token++; G = null; closePreview(); $('#overlay').innerHTML = ''; $('#heroes').innerHTML = ''; dim(false); document.body.classList.remove('ending', 'inkflash'); fx.clearAll();
   document.body.classList.remove('moon'); show('home'); fx.setAmbient(AMB.home);
   const g = loadGame(); $('#b-cont').hidden = !g;
   const w = stats.w.reduce((a, b) => a + b, 0), l = stats.l.reduce((a, b) => a + b, 0);
   $('#record').textContent = w + l ? `${w} victoire${w > 1 ? 's' : ''}, ${l} défaite${l > 1 ? 's' : ''}${stats.best ? `, record ${stats.best} Drachmes` : ''}` : '';
 }
 
+/** La lance de Zeus crépite sur l'écran titre. */
+function storm() {
+  setTimeout(storm, 1400 + Math.random() * 2600);
+  const i = $('.cover img'), r = i.getBoundingClientRect(); if (document.body.dataset.screen !== 'home' || document.hidden || opts.low || !r.width || $('#overlay').children.length) return;
+  const k = Math.max(r.width / 1080, r.height / 1380), t = Math.random(), x = r.x + (r.width - 1080 * k) / 2 + (330 + 700 * t) * k, y = r.y + r.height - 1380 * k + (690 - 290 * t) * k;
+  fx.homeBolt(x, y); if (opts.flash && Math.random() < 0.4) i.parentElement.animate([{ filter: 'brightness(1.5) saturate(1.2)' }, { filter: 'none' }], { duration: 420, easing: 'ease-out' });
+}
+
 // ---------- Démarrage ----------
 function boot() {
-  fx.init($('#fx')); applyOpts(); initWorker(); gestures();
+  fx.init($('#fx'), $('#fxb')); fx.setBoard($('#auras')); applyOpts(); storm(); initWorker(); gestures();
   $('#b-new').onclick = setup; $('#b-coll').onclick = collection; $('#b-rules').onclick = rules; $('#b-opts').onclick = options;
   $('#b-cont').onclick = () => { const g = loadGame(); if (g) start(g.s, g.level); };
   $('#b-menu').onclick = menu; $('#b-realm').onclick = () => realm(0); $('#opp-face').onclick = () => realm(1);

@@ -25,9 +25,18 @@ Le jeu est un site statique à chemins relatifs : il fonctionne à la racine d'u
 | `js/engine.js` | Règles du jeu, sans lien avec l'affichage |
 | `js/ai.js`, `js/ai.worker.js` | Bot, calculé à part pour ne pas figer l'écran |
 | `js/table.js` | Plateau et déplacements des cartes |
-| `js/fx.js` | Particules, éclairs et effets propres à chaque Dieu |
+| `js/fx.js` | Effets : particules dessinées, éclairs, fumées, signature de chaque carte |
+| `js/gl.js` | Shaders WebGL2 (flammes, vagues, encre, impacts, liserés des cartes jouables) |
 | `js/main.js`, `js/ui.js` | Déroulement de la partie, gestes, panneaux |
+| `tools/build_board.py` | Fabrique la pierre, les cadres de bronze, les plaques et les coups de pinceau |
+| `tools/build_cutouts.py` | Détoure les personnages des cartes (`assets/cut/`) |
 | `tools/` | Conversion des images, serveur local, génération du service worker |
+
+## Effets visuels
+
+Silhouettes cernées d'encre, quatre tons par effet et dessins renouvelés douze fois par seconde, sur un plateau de pierre et de bronze. Sans WebGL2, le jeu garde les particules et la mise en scène. La définition des shaders baisse d'elle-même si l'appareil peine.
+
+Dans les options : « Animations rapides », « Effets allégés » et « Images d'impact » (à couper en cas de sensibilité à la lumière ; désactivé d'office si l'appareil demande moins d'animations). Toucher l'écran pendant une mise en scène l'accélère.
 
 ## Choix d'interprétation des règles
 

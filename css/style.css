@@ -22,9 +22,9 @@ main{position:fixed;inset:0;display:none}
 /* ---------- Accueil ---------- */
 #home{flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}
 .cover{position:absolute;inset:0 0 auto;height:calc(100% - 196px - var(--sab));overflow:hidden;-webkit-mask:linear-gradient(#000 96%,transparent);mask:linear-gradient(#000 96%,transparent)}
-.cover img{width:100%;height:100%;object-fit:cover;object-position:50% 100%;animation:drift 22s ease-in-out infinite alternate;transform-origin:50% 75%}
+.cover img{width:100%;height:100%;object-fit:cover;object-position:50% 100%;animation:drift 22s ease-in-out infinite alternate;transform-origin:50% 100%}
 @keyframes drift{to{transform:scale(1.07)}}
-#home:has(#b-cont:not([hidden])) .cover{height:calc(100% - 266px - var(--sab))}#home:has(#b-cont:not([hidden]))::after{height:calc(300px + var(--sab))}
+#home:has(#b-cont:not([hidden])) .cover{height:calc(100% - 244px - var(--sab))}#home:has(#b-cont:not([hidden]))::after{height:calc(246px + var(--sab))}
 #home::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(230px + var(--sab));background:linear-gradient(#0000,#05060d 26%)}
 #home nav{z-index:1;position:relative;width:min(92vw,420px);padding:0 0 calc(18px + var(--sab));display:flex;flex-direction:column;gap:10px}
 #home .row{display:flex;gap:8px}#home .row .btn{flex:1;padding:11px 4px;font-size:14px}

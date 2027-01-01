@@ -53,7 +53,7 @@ export function resize() {
   for (const [k, b] of Object.entries(Z.box)) box(k, ...b);
   document.documentElement.style.setProperty('--bar-y', `${Z.bar.y * u}px`);
   document.documentElement.style.setProperty('--bar-w', `${(Z.bar.w || stage.W - 12) * u}px`);
-  if (prev) render(prev, { d: 0 });
+  if (prev) { render(prev, { d: 0 }); auras(); } // les liserés suivent les cartes quand l'écran tourne
 }
 /** Portrait : l'espace en trop agrandit d'abord les cartes, puis les intervalles. */
 function debout() {

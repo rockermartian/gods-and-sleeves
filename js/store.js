@@ -4,7 +4,7 @@ const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catc
 // la v2 publiée dans /v2/ partage le domaine de la version principale : elle a ses propres clés, et reprend au départ les réglages de l'autre
 const P = /\/v2\//.test(globalThis.location?.pathname || '') ? 'gs2.' : 'gs.';
 if (P === 'gs2.') try { for (const k of ['opts', 'stats']) if (!localStorage.getItem(P + k) && localStorage.getItem(`gs.${k}`)) localStorage.setItem(P + k, localStorage.getItem(`gs.${k}`)); } catch { /* stockage indisponible */ }
-export const opts = get(P + 'opts', { fast: false, low: false, flash: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, vibrate: true, replay: false, level: 1, len: 'normale', seen: false });
+export const opts = get(P + 'opts', { fast: false, low: false, flash: !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, vibrate: true, replay: false, level: 1, len: 'normale', seen: false, orient: 'auto' });
 export const stats = get(P + 'stats', { w: [0, 0, 0], l: [0, 0, 0], best: 0 });
 export const saveOpts = () => put(P + 'opts', opts);
 export const saveStats = () => put(P + 'stats', stats);

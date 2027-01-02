@@ -11,23 +11,23 @@ export const RULES = `
 <ul><li><b>Touchez</b> une carte de la rivière pour la lire et la jouer, ou <b>glissez-la</b> vers votre royaume.</li>
 <li><b>Touchez votre main ou un royaume</b> pour amener ses cartes au centre, en grand. Celui de l’adversaire s’ouvre aussi.</li>
 <li><b>Balayez</b> une carte ouverte pour passer à sa voisine, et <b>maintenez le doigt</b> sur un élément pour le voir en grand sans le prendre.</li>
-<li>Sur chaque carte à vénérer, un élément <b>cerclé d’or</b> est déjà payé par votre main, un élément <b>sombre</b> vous manque.</li></ul>
+<li>Sur chaque carte à vénérer, un élément <b>cerclé d’or</b> est déjà payé par votre main, un élément marqué <b>∞</b> est offert par un Élément divin, un élément <b>sombre</b> vous manque.</li></ul>
 <h3>Les éléments</h3>
 <ul><li>La <b>Foudre</b> est un joker : elle remplace n’importe quel élément.</li>
-<li>Les <b>Éléments divins</b> comptent pour 1 élément à chaque paiement, tant que vous les gardez. La Foudre Divine n’est jamais un joker.</li>
-<li>La <b>Sleeve bonus</b> s’échange pendant votre tour contre n’importe quelle sleeve, sans dépenser votre action.</li></ul>
+<li>Les <b>Éléments divins</b> comptent pour 1 élément à chaque paiement, tant que vous les gardez. Ils s’affichent avec un <b>∞</b> près de votre main, sans compter dans ses 7 cartes. La Foudre Divine n’est jamais un joker.</li>
+<li>La <b>Sleeve bonus</b> se joue dès qu’on la pioche : glissez gratuitement n’importe quelle sleeve de la rivière sur l’un de vos personnages.</li></ul>
 <h3>Les sleeves</h3>
-<p>Une sleeve protège sa carte des Créatures, des Titans et des Héros, et lui ajoute 2 éléments. Une sleeve divine peut en plus défausser un Titan où qu’il se trouve, et rapporte 5 Drachmes en fin de partie si vous possédez le Dieu associé.</p>
+<p>Une carte sleevée ne peut plus être ni volée ni détruite, jusqu’à la fin de la partie. La sleeve lui ajoute aussi 2 éléments. Une sleeve divine peut en plus défausser un Titan sans sleeve, où qu’il se trouve, et rapporte 5 Drachmes en fin de partie si vous possédez le Dieu associé.</p>
 <h3>Qui protège qui ?</h3>
-<table><tr><th>Carte</th><th>Protège contre</th></tr><tr><td>Sleeves</td><td>Créatures, Titans, Héros</td></tr><tr><td>Héraclès, Pégase, Persée, Sirène</td><td>Créatures</td></tr><tr><td>Ulysse</td><td>Créatures et Légendes</td></tr><tr><td>Cerbère</td><td>Héros</td></tr><tr><td>Cyclope</td><td>Héros et Légendes</td></tr></table>
+<table><tr><th>Carte</th><th>Protège contre</th></tr><tr><td>Sleeves</td><td>Tout</td></tr><tr><td>Héraclès, Pégase, Persée, Sirène</td><td>Créatures</td></tr><tr><td>Ulysse</td><td>Créatures et Légendes</td></tr><tr><td>Cerbère</td><td>Héros</td></tr><tr><td>Cyclope</td><td>Héros et Légendes</td></tr></table>
 <p>Chaque protecteur veille sur un de vos Alliés, choisi automatiquement. Pour en changer, touchez votre royaume, puis le protecteur.</p>
 <h3>La fin de la partie</h3>
 <p>La <b>Lune de Sang</b> annonce le dernier quart de la pioche. La <b>Kère du Chaos</b> y est cachée : dès qu’elle est révélée, la partie s’arrête. On ajoute alors :</p>
 <ul><li><b>Domaines</b> : 10 Drachmes si vous possédez le Domaine et plus de cet élément que votre adversaire, sur vos cartes en jeu et vos sleeves.</li>
-<li><b>Sleeves divines</b> : 5 Drachmes si vous possédez le Dieu associé.</li><li><b>Poisons</b> : 20 Drachmes si vous avez les 5 fioles différentes en main.</li></ul>
+<li><b>Sleeves divines</b> : 5 Drachmes si vous possédez le Dieu associé.</li><li><b>Poisons</b> : 20 Drachmes si vous avez les 5 fioles différentes devant vous.</li></ul>
 <p>En cas d’égalité, le plus de Dieux l’emporte, puis le plus de cartes sleevées.</p>
 <h3>Précisions de la version numérique</h3>
-<ul><li>L’effet d’une carte se déclenche quand vous la vénérez. Un Allié ajouté, volé ou repris n’a pas d’effet immédiat, mais il protège.</li><li>Un Dieu ressuscité applique son effet, sans redonner ses Drachmes.</li><li>Les Poisons restent dans votre main : ils peuvent être volés ou défaussés avec elle.</li><li>Les protections n’arrêtent ni les Dieux, ni les Satyres et Nymphes, sauf celles qui citent les Légendes.</li><li>Si plus personne n’a de Drachme et que toute la rivière Mythologie en réclame une, elle est renouvelée pour éviter une impasse.</li></ul>`;
+<ul><li>L’effet d’une carte se déclenche quand vous la vénérez. Un Allié ajouté, volé ou repris n’a pas d’effet immédiat, mais il protège.</li><li>Un Dieu ressuscité applique son effet, sans redonner ses Drachmes.</li><li>Les Poisons se posent devant vous, visibles de tous. Ils ne comptent pas dans votre main et rien ne peut vous les prendre.</li><li>Les protections n’arrêtent ni les Dieux, ni les Satyres et Nymphes, sauf celles qui citent les Légendes.</li><li>Si 10 tours passent sans qu’une carte quitte la rivière Mythologie, elle est entièrement renouvelée. Un compteur vous prévient.</li><li>Une Sleeve bonus piochée sans personnage à sleever est remplacée par une autre carte de la pioche.</li><li>Si plus personne n’a de Drachme et que toute la rivière Mythologie en réclame une, elle est renouvelée pour éviter une impasse.</li></ul>`;
 
 // ---------- Lecture des cartes et symboles ----------
 const sym = (k, alt = '') => `<img class="sy" src="assets/sym/${k}.webp" alt="${alt}">`;
@@ -100,7 +100,7 @@ ${rows([
     [`${sym('valeur')}${sym('valeur-x')}`, 'Le rond en haut à droite :', 'les Drachmes gagnées en vénérant la carte. Le X dépend de la carte reprise.'],
     [`${ico('coin-bronze')}${ico('coin-argent')}${ico('coin-or')}`, 'Les pièces :', 'bronze 1, argent 5, or 10 Drachmes.'],
     [sym('domaine'), 'Élément avec une croix :', '10 Drachmes à la fin si vous possédez le plus de cet élément.'],
-    [sym('poison'), 'Les fioles :', 'réunissez les cinq en main pour gagner 20 Drachmes à la fin.'],
+    [sym('poison'), 'Les fioles :', 'réunissez les cinq devant vous pour gagner 20 Drachmes à la fin.'],
     [sym('sleeve-divine'), 'Dieu et sleeve :', '5 Drachmes à la fin si vous possédez le Dieu associé à cette sleeve divine.'],
   ])}
 <h3>Les éléments et les coûts</h3>
@@ -115,7 +115,7 @@ ${rows([
 ${rows([
     fam('dieu', 'or', 'Dieu'), fam('heros', 'violet', 'Héros,', 'un Allié.'), fam('creature', 'violet', 'Créature,', 'un Allié.'),
     fam('legende', 'vert', 'Légende.', 'Les Satyres et les Nymphes sont aussi des Alliés.'), fam('titan', 'rouge', 'Titan'),
-    fam('lieu', 'violet', 'Domaine ou Cité'), fam('divin', 'violet', 'Élément divin'), fam('event', 'gris', 'Événement,', 'défaussé aussitôt joué.'), fam('', 'violet', 'Poison,', 'sans ruban. Il reste dans votre main.'),
+    fam('lieu', 'violet', 'Domaine ou Cité'), fam('divin', 'violet', 'Élément divin'), fam('event', 'gris', 'Événement,', 'défaussé aussitôt joué.'), fam('', 'violet', 'Poison,', 'sans ruban. Il se pose devant vous.'),
   ])}
 <h3>Sur le plateau</h3>
 ${rows([

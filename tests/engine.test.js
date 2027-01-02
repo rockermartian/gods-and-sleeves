@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CARD, MYTH, ELEMS, SLEEVES, LUNE, KERE, TERRE, EAU, AIR, FEU, FOUDRE, SLEEVE, isElem, costText } from '../js/cards.js';
-import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents, coverage } from '../js/engine.js';
+import { newGame, legal, apply, actor, payment, score, choices, clone, setGuard, withEvents, coverage, migrate, canBonus } from '../js/engine.js';
 import { scene, STEPS, moves } from '../js/tuto.js';
 import { think, determinize } from '../js/ai.js';
 
@@ -80,10 +80,10 @@ test('Midas : trois éléments identiques, +5 et défausse', () => {
   assert.equal(s.p[0].coins, 15); assert.equal(s.xM.at(-1), id('evenement-midas'));
 });
 test('Zeus : +10, l’adversaire défausse tout et repioche 3', () => {
-  const s = rig({ hand: [0, 1, 2, 3, 4], foe: [0, 0, 0, 1, 1, 'poison-feu'], river: ['dieu-zeus'] });
+  const s = rig({ hand: [0, 1, 2, 3, 4], foe: [0, 0, 0, 1, 1], foeBoard: ['poison-feu'], river: ['dieu-zeus'] });
   ven(s, 'dieu-zeus');
   assert.equal(s.p[0].coins, 20); assert.equal(s.p[1].hand.length, 3);
-  assert.ok(s.xM.includes(id('poison-feu')));
+  assert.ok(has(s.p[1], 'poison-feu')); // posé sur la table, hors d'atteinte
 });
 test('Arès : vole une carte, retire 2 Drachmes et rejoue', () => {
   const s = rig({ hand: [0, 0, 3, 3], foe: [1, 1], river: ['dieu-ares'] });
@@ -117,14 +117,17 @@ test('protections : Héraclès couvre un Héros contre les Créatures', () => {
   const ev = []; withEvents((e) => ev.push(e.t), () => ven(s, 'creature-lycaon'));
   assert.ok(ev.includes('blocked')); assert.ok(has(s.p[1], 'heros-heracles'));
 });
-test('protections : Ulysse arrête les Nymphes, une sleeve non', () => {
+test('protections : Ulysse et les sleeves arrêtent les Nymphes', () => {
   const s = rig({ hand: [2, 4], river: ['legende-nymphe-1'], foeBoard: ['heros-ulysse', ['creature-hydre', 'sleeve-feu']] });
   assert.ok(setGuard(s, 1, id('heros-ulysse'), id('heros-ulysse')));
   ven(s, 'legende-nymphe-1');
-  const c = choices(s);
-  assert.ok(!c.includes(id('heros-ulysse'))); assert.ok(c.includes(id('creature-hydre')));
-  apply(s, { t: 'pick', c: id('creature-hydre') });
-  assert.equal(s.p[0].board.find((b) => b.c === id('creature-hydre')).s, id('sleeve-feu'));
+  assert.deepEqual(choices(s), [id('legende-nymphe-1')]); // ne reste que la donner elle-même, ou renoncer
+});
+test('une carte sleevée n’est jamais une cible, ni pour son propriétaire', () => {
+  for (const [k, extra] of [['kill', { what: 'perso' }], ['kill', { what: 'creature' }], ['stealAlly', {}], ['satyr', {}], ['titan', {}]]) {
+    const s = rig({ board: [['heros-achille', 'sleeve-air'], ['titan-crios', 'sleeve-eau']], foeBoard: [['creature-hydre', 'sleeve-feu'], ['dieu-hera', 'sleeve-divine-hera'], ['titan-themis', 'sleeve-terre']] });
+    assert.deepEqual(choices(s, { p: 0, k, c: id('titan-japet'), ...extra }), [], k);
+  }
 });
 test('Griffon ne peut pas défausser une Créature sleevée', () => {
   const s = rig({ hand: [2], river: ['heros-griffon'], foeBoard: [['creature-hydre', 'sleeve-feu']] });
@@ -173,21 +176,69 @@ test('sleeve divine : 5 Drachmes, chasse un Titan, une seule par carte', () => {
   assert.equal(score(s, 0).slPts, 5);
   s.turn = 0; assert.ok(!legal(s).some((m) => m.t === 'sleeve'));
 });
-test('Sleeve bonus : une sleeve gratuite sans dépenser l’action', () => {
-  const s = rig({ hand: [SLEEVE], board: ['dieu-hera'], sleeves: ['sleeve-eau'] });
-  const m = legal(s).find((x) => x.t === 'bonus' && x.c === id('sleeve-eau'));
-  apply(s, m); assert.equal(s.turn, 0); assert.equal(s.acts, 1); assert.equal(s.p[0].coins, 10); assert.equal(s.p[0].hand.length, 0);
+const bonusInRiver = (o) => { const s = rig(o), b = take(s, s.dE.find((c) => CARD[c].el === SLEEVE) ?? s.rE.find((c) => CARD[c].el === SLEEVE)); s.dE.unshift(s.rE[0]); s.rE[0] = b; return [s, b]; };
+test('Sleeve bonus : jouée dès qu’on la prend, gratuite et sans pouvoir y renoncer', () => {
+  const [s, b] = bonusInRiver({ board: ['dieu-hera'], sleeves: ['sleeve-eau'] });
+  apply(s, { t: 'take', c: b });
+  assert.equal(s.pend.k, 'freeSleeve'); assert.ok(s.xE.includes(b)); assert.ok(!legal(s).some((m) => m.t === 'skip'));
+  apply(s, legal(s).find((m) => m.c === id('sleeve-eau')));
+  assert.equal(s.p[0].board[0].s, id('sleeve-eau')); assert.equal(s.p[0].coins, 10); assert.equal(s.p[0].hand.length, 0); assert.equal(s.turn, 1);
+});
+test('Sleeve bonus : sans personnage à sleever, ni prise ni gardée', () => {
+  const [s, b] = bonusInRiver({ hand: [0, 1, 2, 3, 4], river: ['dieu-zeus'] });
+  assert.equal(canBonus(s, 0), false); assert.ok(!legal(s).some((m) => m.c === b));
+  s.rE[0] = s.dE.shift(); s.dE.push(b); // première carte que l'adversaire repioche avec Zeus
+  ven(s, 'dieu-zeus');
+  assert.equal(s.p[1].hand.length, 3); assert.ok(s.p[1].hand.every((c) => CARD[c].el !== SLEEVE)); assert.ok(s.xE.includes(b));
+});
+test('Sleeve bonus piochée pendant le tour adverse : son propriétaire choisit, puis le tour continue', () => {
+  const [s, b] = bonusInRiver({ hand: [0, 1, 2, 3, 4], foeBoard: ['dieu-hera'], river: ['dieu-zeus'] });
+  s.rE[0] = s.dE.shift(); s.dE.push(b); ven(s, 'dieu-zeus');
+  assert.equal(actor(s), 1); assert.equal(s.pend.k, 'freeSleeve');
+  apply(s, legal(s)[0]); assert.notEqual(s.p[1].board[0].s, null); assert.equal(s.p[1].hand.length, 2); assert.equal(s.turn, 1);
+});
+test('jamais de Sleeve bonus en main, ni au départ ni ensuite', () => {
+  for (let g = 0; g < 60; g++) {
+    const s = newGame(g, { len: 'courte' });
+    for (let k = 0; k < 400 && !s.over; k++) { assert.ok(s.p.every((p) => p.hand.every((c) => isElem(c) && CARD[c].el !== SLEEVE))); const l = legal(s); apply(s, l[(k * 7919 + g) % l.length]); }
+  }
+});
+test('Éléments divins : chacun paie un élément à chaque achat et reste en jeu', () => {
+  const s = rig({ hand: [0, 0, 1, 1], board: ['element-divin-terre', 'element-divin-eau'] }), p = s.p[0], d = { cost: [2, 1, 0, 0, 0, 0] };
+  for (let i = 0; i < 3; i++) assert.equal(payment(p, d).length, 1); // 1 Terre sur 2, l'Eau est offerte
+  assert.deepEqual(coverage(p, d), [[0, 'own'], [0, 'perm'], [1, 'perm']]);
+  assert.equal(p.board.length, 2); assert.equal(p.hand.length, 4);
+});
+const idle = (s) => { s.rE.forEach((c, i) => { if (CARD[c].el === SLEEVE) { const k = s.dE.findIndex((x) => CARD[x].el < FOUDRE); [s.rE[i], s.dE[k]] = [s.dE[k], c]; } }); const t = s.n; while (s.n === t && !s.over) apply(s, legal(s).find((m) => m.t === 'take' || m.t === 'pick')); };
+test('rivière Mythologie : renouvelée après 10 tours sans y toucher', () => {
+  const s = rig(), before = s.rM.slice(), ev = [];
+  apply(s, { t: 'take', c: s.rE.find((c) => CARD[c].el !== SLEEVE) }); while (s.pend) apply(s, legal(s)[0]);
+  s.idle = 1; // comme si la rivière venait de changer au tour précédent
+  for (let i = 0; i < 9; i++) idle(s);
+  assert.deepEqual(s.rM, before);
+  withEvents((e) => ev.push(e.why || e.t), () => idle(s));
+  assert.ok(ev.includes('stale')); assert.ok(before.every((c) => !s.rM.includes(c) && s.xM.includes(c))); assert.equal(s.idle, 1);
+});
+test('une partie sauvegardée avec les anciennes règles reste jouable', () => {
+  const s = rig({ hand: [0, 1, 'poison-feu', SLEEVE], foe: ['poison-eau', 2], board: ['dieu-hera'] }), n = all(s).length;
+  s.v = 1; delete s.idle;
+  const m = migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(m.v, 2); assert.equal(all(m).length, n); assert.equal(new Set(all(m)).size, n);
+  assert.ok(has(m.p[0], 'poison-feu') && has(m.p[1], 'poison-eau')); assert.equal(m.p[0].hand.length, 3); assert.ok(m.p[0].hand.every((c) => CARD[c].el !== SLEEVE));
+  assert.ok(legal(m).length);
 });
 test('limite de main : 7 cartes Élément, les Poisons ne comptent pas', () => {
-  const s = rig({ hand: [0, 0, 1, 1, 2, 2, 3, 'poison-eau'] });
+  const s = rig({ hand: [0, 0, 1, 1, 2, 2, 3], board: ['poison-eau'] });
   s.rE.forEach((c, i) => { if (CARD[c].el >= FOUDRE) { const k = s.dE.findIndex((x) => CARD[x].el < FOUDRE); [s.rE[i], s.dE[k]] = [s.dE[k], c]; } });
   apply(s, { t: 'take', c: s.rE[0] }); apply(s, legal(s)[0]);
   assert.equal(s.pend.k, 'discard');
   while (s.pend) apply(s, legal(s)[0]);
-  assert.equal(s.p[0].hand.filter(isElem).length, 7); assert.equal(s.p[0].hand.length, 8); assert.equal(s.turn, 1);
+  assert.equal(s.p[0].hand.length, 7); assert.equal(s.turn, 1);
 });
 test('décompte : domaines, sleeves comprises, et poisons', () => {
-  const s = rig({ board: ['domaine-air', ['heros-achille', 'sleeve-air']], foeBoard: ['dieu-hermes'], hand: ['poison-terre', 'poison-eau', 'poison-air', 'poison-feu', 'poison-foudre'] });
+  const s = rig({ board: ['domaine-air', ['heros-achille', 'sleeve-air']], foeBoard: ['dieu-hermes'] });
+  const fioles = ['terre', 'eau', 'air', 'feu', 'foudre'].map((e) => take(s, id(`poison-${e}`)));
+  s.p[0].board.push(...fioles.map((c) => ({ c, s: null, g: null, gm: false })));
   const r = score(s, 0);
   assert.equal(r.domPts, 10); assert.equal(r.poison, 20); assert.equal(r.total, 40);
   s.p[0].board[1].s = null; assert.equal(score(s, 0).domPts, 0);

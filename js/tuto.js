@@ -37,7 +37,7 @@ export const STEPS = [
   { say: 'Arès vous rapporte <b>6 Drachmes</b>, vole une carte à Ulysse et lui en coûte 2. Et surtout, il dit <b>« Rejouez »</b> : vous avez une action de plus.', at: ['dieu-ares', '#me-coins'] },
   { say: 'Protégez Arès avec une <b>sleeve</b>. Touchez celle-ci : elle coûte 2 Drachmes.', open: 'Touchez <b>Acquérir</b>.', choose: 'Glissez-y <b>Arès</b>, puis confirmez.', do: { t: 'sleeve', c: 'sleeve-feu', on: 'dieu-ares' } },
   { foe: { t: 'ven', c: 'titan-japet' } },
-  { say: 'Le Titan Japet voulait défausser Arès, mais sa sleeve l’a <b>protégé</b>. Elle arrête les Créatures, les Héros et les Titans.', at: ['dieu-ares'] },
+  { say: 'Le Titan Japet voulait défausser Arès, mais sa sleeve l’a <b>protégé</b>. Une carte sleevée ne peut plus être ni volée ni détruite.', at: ['dieu-ares'] },
   { say: 'Votre main et les deux royaumes sont réduits pour laisser la place aux rivières. <b>Touchez-les</b> pendant une partie : leurs cartes viennent au centre, en grand.', at: ['bM', 'h', 'bO'] },
   { say: 'Prenez la <b>Foudre</b> {4}. C’est un joker qui remplace n’importe quel élément. En échange, on n’en pioche qu’une.', do: { t: 'take', el: FOUDRE } },
   { foe: { t: 'ven', c: 'creature-minotaure' } },

@@ -12,10 +12,10 @@ function shuf(a, n = a.length, from = 0) {
 export function determinize(s0, p) {
   const s = clone(s0);
   s.rng = (Math.random() * 2 ** 31) | 0;
-  const opp = s.p[1 - p], known = opp.hand.filter((c) => !isElem(c)), k = opp.hand.length - known.length;
-  const pool = s.dE.concat(opp.hand.filter(isElem));
+  const opp = s.p[1 - p], k = opp.hand.length, pool = s.dE.concat(opp.hand);
   shuf(pool);
-  opp.hand = known.concat(pool.splice(0, k));
+  opp.hand = [];
+  for (let i = pool.length - 1; i >= 0 && opp.hand.length < k; i--) if (CARD[pool[i]].el !== SLEEVE) opp.hand.push(...pool.splice(i, 1)); // jamais de Sleeve bonus en main
   s.dE = pool;
   shuf(s.dS);
   const l = s.dM.indexOf(LUNE);
@@ -42,7 +42,7 @@ function worth(s, pl, op, d, r) {
       case 'freeSleeve': v += sleevable(pl).length ? 2.5 : 0; break;
       case 'swap': v += (op.hand.length - Math.max(0, pl.hand.length - 4)) * 1.1; break;
       case 'burn': v += op.hand.filter((c) => isElem(c) && CARD[c].el === n).length * 1.1; break;
-      case 'kill': v += n === 'perso' ? (op.board.some((b) => b.s === null) ? 0.8 : 0) : 0.3; break;
+      case 'kill': v += n === 'perso' ? (sleevable(op).length ? 0.8 : 0) : 0.3; break;
       case 'recover': v += n ? 2 : 0; break;
       default: v += 0.2;
     }
@@ -70,7 +70,7 @@ function side(s, i, L) {
   for (const c of pl.hand) {
     if (!isElem(c)) continue;
     const e = CARD[c].el;
-    if (e === FOUDRE) h += 1; else if (e === SLEEVE) h += 2.4;
+    if (e === FOUDRE) h += 1;
     h += HAND_VALUE[Math.min(els, HAND_LIMIT)]; // accumuler rapporte de moins en moins
     els++;
   }
@@ -81,7 +81,7 @@ function side(s, i, L) {
   for (const x of pl.board) {
     const d = CARD[x.c];
     if (d.fam === 'divin') v += (d.el === FOUDRE ? 3.5 : 4.5) * r;
-    else if (d.fam === 'domaine') { const k = a[d.el] - b[d.el]; v += 10 * (k > 0 ? Math.min(1, 0.55 + 0.12 * k + 0.45 * (1 - r)) : Math.max(0, 0.4 + 0.08 * k) * r); } else if (d.fam === 'dieu') v += 0.5; else v += 0.25;
+    else if (d.fam === 'domaine') { const k = a[d.el] - b[d.el]; v += 10 * (k > 0 ? Math.min(1, 0.55 + 0.12 * k + 0.45 * (1 - r)) : Math.max(0, 0.4 + 0.08 * k) * r); } else if (d.fam === 'dieu') v += 0.5; else if (d.fam !== 'poison') v += 0.25;
     if (x.s !== null) {
       v += 0.6;
       const g = CARD[x.s].god;
@@ -113,7 +113,7 @@ export function evaluate(s, i) {
 
 /** Réduit les couples sleeve × cible aux cibles pertinentes pour limiter l'arbre. */
 function prune(s, moves) {
-  const sl = moves.filter((m) => m.t === 'sleeve' || m.t === 'bonus');
+  const sl = moves.filter((m) => m.t === 'sleeve');
   if (sl.length < 9) return moves;
   const pl = s.p[actor(s)], rank = new Map();
   for (const b of pl.board) {
@@ -126,7 +126,7 @@ function prune(s, moves) {
     if (!o || v > o.v) keep.set(k, { v, m });
   }
   const set = new Set([...keep.values()].map((x) => x.m));
-  return moves.filter((m) => (m.t !== 'sleeve' && m.t !== 'bonus') || set.has(m));
+  return moves.filter((m) => m.t !== 'sleeve' || set.has(m));
 }
 
 function rank(s, noise, depth = 1) { // note chaque coup, en résolvant au mieux les décisions qui s'enchaînent

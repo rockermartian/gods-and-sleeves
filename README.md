@@ -78,7 +78,10 @@ Le livret laisse quelques points ouverts ou se contredit. Voici ce que fait le j
 - **Céos et Mnémosyne** rapportent leurs 3 Drachmes et en retirent 3 à l'adversaire.
 - **Alliés ajoutés, volés ou repris** : ni effet immédiat, ni Drachmes (sauf Outre-Tombe). Cela vaut aussi pour Apollon.
 - **Dieu ressuscité** : son effet s'applique, sans redonner ses Drachmes.
-- **Sleeve bonus** : se prend seule, comme une Foudre, puis s'échange contre n'importe quelle sleeve sans dépenser l'action.
+- **Sleeve bonus** : se prend seule, comme une Foudre, et se joue dès qu'on la pioche, contre n'importe quelle sleeve de la rivière. Sans personnage à sleever, une autre carte de la pioche la remplace.
+- **Cartes sleevées** : ni volées ni détruites jusqu'à la fin de la partie, même par un Dieu, une Légende ou une sleeve divine.
+- **Poisons** : posés devant leur propriétaire, visibles de tous, et non en main.
+- **Rivière Mythologie** : renouvelée si aucune carte n'en sort pendant 10 tours.
 - **Phénix et Chimère** reprennent la dernière carte de la défausse Mythologie.
 - **Impasse** : si plus personne n'a de Drachme et que toute la rivière en réclame une, elle est renouvelée.
 - **Durée** : « Complète » suit le livret. « Normale » et « Courte » retirent des cartes Mythologie au hasard.

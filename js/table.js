@@ -1,7 +1,7 @@
 // Plateau : chaque carte visible est un élément unique, positionné en unités « u » (scène de 390 u de large).
 // Selon sa zone, une carte montre un visage différent : bandeau (rivière), jeton (royaumes), médaillon, sleeve, main ou carte entière.
-import { CARD, isElem, typeOf } from './cards.js';
-import { score, sleevable, payment, owns } from './engine.js';
+import { CARD, SLEEVE, isElem, typeOf } from './cards.js';
+import { score, sleevable, payment, owns, canBonus, STALE } from './engine.js';
 import { PAL, setAuras, setRate } from './fx.js';
 import { CROP } from './crops.js';
 import { costHtml, medal } from './ui.js';
@@ -34,6 +34,7 @@ export function mount(node) {
   for (const k of ['dM', 'dE', 'dS']) bits[k].innerHTML = `<img src="assets/cards/sm/${BACK[k[1]]}.webp" alt=""><b></b>`;
   s('doom', 'doom'); bits.doom.innerHTML = '<div class="bar"><i></i></div><span class="mk lune"></span><span class="mk kere"></span>';
   s('veil', 'veil0');
+  s('stale', 'stale');
 }
 
 /** Le format large : table paysage, sinon portrait. */
@@ -50,6 +51,7 @@ export function resize() {
   document.querySelector('#auras').style.cssText = `left:${-stage.x}px;top:${-stage.y}px;width:${innerWidth}px;height:${innerHeight}px`;
   if (land) { if (one) couche(); else large(); } else debout();
   const box = (k, x, yy, w, h) => { bits[k].style.cssText = `left:calc(${x}*var(--u));top:calc(${yy}*var(--u));width:calc(${w}*var(--u));height:calc(${h}*var(--u))`; };
+  { const [x, y, w, h] = Z.box['z-myth']; Z.box.stale = [x + w / 2 - 95, y + h - 9, 190, 17]; }
   for (const [k, b] of Object.entries(Z.box)) box(k, ...b);
   document.documentElement.style.setProperty('--bar-y', `${Z.bar.y * u}px`);
   document.documentElement.style.setProperty('--bar-w', `${(Z.bar.w || stage.W - 12) * u}px`);
@@ -162,7 +164,6 @@ function make(c) {
   if (t === 'M') {
     faces = `<div class="vue vT"><div class="art" style="${win(c, 110, k[0], 440, TW)}"></div><div class="band" style="${win(c, 85, k[3], 500, TW)}"></div><span class="nm" style="--len:${d.name.length}">${d.name}</span><span class="cost"></span><span class="val">${d.val || d.endVal || (d.id.startsWith('legende-') ? 'X' : 0)}</span></div>
       <div class="vue vK" style="${pct(c, k[1] - 150, k[2], 300, 330)}"></div>`;
-    if (d.fam === 'poison') faces += `<div class="vue vH" style="${win(c, 120, 60, 440, HW)}"></div>`;
   } else if (t === 'E') faces = `<div class="vue vE" style="${win(c, 0, 0, 330, EW)};background-position:center"></div><div class="vue vH" style="${win(c, 127, 285, 420, HW)}"></div>`;
   else faces = `<div class="vue vS" style="${d.god ? pct(c, 62, 728, 190, 130, true) : ''}"><span class="two">${medal(d.el)}${medal(d.el)}</span><span class="price">${d.price}</span></div>`;
   if (t === 'E') faces += `<div class="vue vM">${medal(d.el)}</div>`;
@@ -170,7 +171,7 @@ function make(c) {
   n.innerHTML = `<div class="in"><div class="front">${faces}${t === 'M' ? '<div class="vC"><span class="cost"></span></div>' : ''}<img class="all" src="${img(c)}" alt="${d.name}" draggable="false"></div><div class="back"><img src="assets/cards/sm/${BACK[t]}.webp" alt="" draggable="false"></div></div>`;
   return n;
 }
-const order = (c) => (isElem(c) ? CARD[c].el * 1000 + c : 9000 + CARD[c].el);
+const order = (c) => CARD[c].el * 1000 + c;
 
 /** Range n cartes au centre, aussi grandes que possible ; un royaume nombreux montre des jetons plutôt que de petites cartes entières. */
 function grid(n, foot, crop, round) {
@@ -187,7 +188,11 @@ function layout(s) {
   const m = new Map();
   for (const k of ['rM', 'rE', 'rS']) s[k].forEach((c, i) => c !== null && m.set(c, { ...Z.cell[k](i), z: 20 + i, zone: k }));
   [0, 1].forEach((p) => {
-    const b = s.p[p].board, z = p ? Z.opp : Z.me, w = z.h / TOK, room = z.x1 - z.x0, gap = b.length > 1 ? Math.min(w + 5, (room - w) / (b.length - 1)) : 0, x0 = (z.x0 + z.x1 - gap * (b.length - 1)) / 2;
+    const all = s.p[p].board, z = p ? Z.opp : Z.me, b = all.filter((e) => CARD[e.c].fam !== 'poison'), fl = all.filter((e) => CARD[e.c].fam === 'poison').sort((q, r) => CARD[q.c].el - CARD[r.c].el);
+    // les fioles de poison se rangent à droite, en deux rangs de médaillons
+    const fd = (z.h - 4) / 2, cols = Math.ceil(fl.length / 2), fx = Math.min(fd + 4, 110 / Math.max(1, cols)), x1 = z.x1 - (cols ? cols * fx + 6 : 0);
+    fl.forEach((e, i) => m.set(e.c, { x: z.x1 - fd / 2 - (cols - 1 - (i >> 1)) * fx, y: z.y + fd / 2 + (i % 2) * (fd + 4), w: fd, h: fd, z: 40 + i, zone: p ? 'bO' : 'bM', face: 'med', e, p, vis: 0 }));
+    const w = z.h / TOK, room = x1 - z.x0, gap = b.length > 1 ? Math.min(w + 5, (room - w) / (b.length - 1)) : 0, x0 = (z.x0 + x1 - gap * (b.length - 1)) / 2;
     b.forEach((e, i) => m.set(e.c, { x: x0 + gap * i, y: z.y + z.h / 2, w, h: z.h, z: 20 + i, zone: p ? 'bO' : 'bM', face: 'tok', e, p, vis: gap && gap < w && i < b.length - 1 ? gap : 0 }));
   });
   // la main dépasse du bord : les cartes identiques s'empilent, un chiffre les compte
@@ -205,7 +210,7 @@ function layout(s) {
   const oh = s.p[1].hand, og = Math.min(10, (stage.land ? 46 : 74) / Math.max(1, oh.length - 1));
   oh.forEach((c, k) => m.set(c, { x: Z.opph.x + (k - (oh.length - 1) / 2) * og, y: Z.opph.y, r: (k - (oh.length - 1) / 2) * 3, w: 22, h: 34, z: 30 + k, zone: 'hO', hide: true, face: 'all' }));
   if (focus) {
-    const l = focus === 'h' ? hand : s.p[focus === 'bO' ? 1 : 0].board.map((b) => b.c), at = grid(l.length, focus === 'h' ? 104 : 176, focus !== 'h', stage.land && focus === 'h' && l.every(isElem));
+    const l = focus === 'h' ? hand : s.p[focus === 'bO' ? 1 : 0].board.map((b) => b.c), at = grid(l.length, focus === 'h' ? 104 : 176, focus !== 'h', stage.land && focus === 'h');
     l.forEach((c, k) => { const p = m.get(c); Object.assign(p, at(k), { z: 400 + k, n: 0, vis: 0 }); if (stage.land && isElem(c)) { p.face = 'med'; p.w = p.h = Math.min(p.w, 104); } });
   }
   return m;
@@ -263,6 +268,9 @@ export function render(s, { d = 380, stagger = 45 } = {}) {
   const total = s.dM0 || (s.dM0 = estimate(s)), done = 1 - s.dM.length / total;
   bits.doom.querySelector('i').style.width = `${Math.max(0, Math.min(1, done)) * 100}%`;
   bits.doom.classList.toggle('blood', s.moon);
+  const rest = STALE - (s.idle ?? 0), soon = rest <= 5 && !s.over && !s.opt.tuto;
+  bits.stale.classList.toggle('on', soon);
+  if (soon) bits.stale.innerHTML = rest > 0 ? `Rivière renouvelée dans <b>${rest}</b> tour${rest > 1 ? 's' : ''}` : 'Rivière renouvelée à la fin du tour';
   prev = s;
   return wait(d + Math.min(k, 8) * stagger);
 }
@@ -270,7 +278,7 @@ const SIZES = { courte: 0.4, normale: 0.65, complete: 1 };
 const estimate = (s) => s.opt.tuto || Math.round(95 * (SIZES[s.opt.len] ?? 1)) - 4 + 2;
 
 function decorate(n, c, p, s) {
-  const d = CARD[c], board = p.zone === 'bM' || p.zone === 'bO', front = n.querySelector('.front');
+  const d = CARD[c], board = (p.zone === 'bM' || p.zone === 'bO') && d.fam !== 'poison', front = n.querySelector('.front');
   const slv = board && p.e.s !== null ? p.e.s : null;
   if ((n._s ?? null) !== slv) {
     n._s = slv; n.querySelector('.slv')?.remove();
@@ -302,9 +310,8 @@ export function highlight(s, active) {
     let can = false, pick = false;
     if (active && !pend) {
       if (z === 'rM') can = d.any ? [0, 1, 2, 3, 4].some((e) => payment(me, d, e)) : !!payment(me, d);
-      if (z === 'rE') can = true;
+      if (z === 'rE') can = d.el !== SLEEVE || canBonus(s, 0);
       if (z === 'rS') can = me.coins >= d.price && sleevable(me).length > 0;
-      if (z === 'h') can = isElem(c) && d.el === 5 && sleevable(me).length > 0;
     } else if (active && active.has?.(c)) pick = true;
     n.classList.toggle('can', can); n.classList.toggle('pick', pick);
     n.classList.toggle('dimmed', !!(active && active.has && !pick && (z === 'rM' || z === 'rE' || z === 'rS')));

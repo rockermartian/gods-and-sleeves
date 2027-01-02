@@ -2,6 +2,8 @@
 import { CARD, MYTH, ELEMS, SLEEVES, LUNE, KERE, FOUDRE, SLEEVE, isElem, isAlly, isPerso, typeOf } from './cards.js';
 
 export const HAND_LIMIT = 7;
+/** Tours sans qu'aucune carte ne quitte la rivière Mythologie avant qu'elle soit renouvelée. */
+export const STALE = 10;
 let sink = null;
 /** Exécute fn en transmettant chaque événement du moteur à cb (utilisé par l'interface). */
 export function withEvents(cb, fn) { const old = sink; sink = cb; try { return fn(); } finally { sink = old; } }
@@ -25,9 +27,9 @@ export function shuffle(s, a) {
 export const LENGTHS = { courte: 0.4, normale: 0.65, complete: 1 };
 export function newGame(seed, opt = {}) {
   const s = {
-    v: 1, rng: seed | 0, opt: { len: 'complete', replay: false, ...opt },
+    v: 2, rng: seed | 0, opt: { len: 'complete', replay: false, ...opt },
     dM: [], rM: [null, null, null, null], xM: [], dE: [], rE: [null, null, null, null], xE: [], dS: [], rS: [null, null, null, null], xS: [],
-    moon: false, p: [0, 1].map(() => ({ coins: 3, hand: [], board: [], skip: false })),
+    moon: false, idle: 0, p: [0, 1].map(() => ({ coins: 3, hand: [], board: [], skip: false })),
     turn: 0, n: 1, acts: 1, q: [], pend: null, over: null,
   };
   let myth = shuffle(s, MYTH.filter((c) => c !== LUNE && c !== KERE));
@@ -37,7 +39,7 @@ export function newGame(seed, opt = {}) {
   s.dM = [...last, LUNE, ...myth]; // le dessus de la pioche est en fin de tableau
   s.dE = shuffle(s, ELEMS.slice());
   s.dS = shuffle(s, SLEEVES.slice());
-  for (let i = 0; i < 3; i++) for (const p of s.p) p.hand.push(s.dE.pop());
+  for (let i = 0; i < 3; i++) for (const p of s.p) p.hand.push(fromDeck(s, plain, s.dE)); // pas de Sleeve bonus au départ : rien à sleever
   refill(s);
   s.turn = opt.first ?? (rnd(s) < 0.5 ? 0 : 1);
   return s;
@@ -46,13 +48,26 @@ export function newGame(seed, opt = {}) {
 export function clone(s) {
   return {
     v: s.v, rng: s.rng, opt: s.opt, dM: s.dM.slice(), rM: s.rM.slice(), xM: s.xM.slice(), dE: s.dE.slice(), rE: s.rE.slice(), xE: s.xE.slice(),
-    dS: s.dS.slice(), rS: s.rS.slice(), xS: s.xS.slice(), moon: s.moon,
+    dS: s.dS.slice(), rS: s.rS.slice(), xS: s.xS.slice(), moon: s.moon, idle: s.idle,
     p: s.p.map((p) => ({ coins: p.coins, skip: p.skip, hand: p.hand.slice(), board: p.board.map((b) => ({ c: b.c, s: b.s, g: b.g, gm: b.gm })) })),
     turn: s.turn, n: s.n, acts: s.acts, q: s.q.slice(), pend: s.pend ? { ...s.pend } : null, over: s.over,
   };
 }
 
+/** Met au goût du jour une partie sauvegardée avant que les Poisons aillent sur la table et que les Sleeves bonus se jouent à la pioche. */
+export function migrate(s) {
+  if (s.v !== 1) return s;
+  s.v = 2; s.idle = 0;
+  for (const p of s.p) {
+    for (const c of p.hand.filter((x) => !isElem(x))) p.board.push({ c, s: null, g: null, gm: false });
+    p.hand = p.hand.filter(isElem).map((c) => { if (plain(c)) return c; s.xE.push(c); return fromDeck(s, plain, s.dE); }).filter((c) => c !== null);
+  }
+  if (s.pend && ((s.pend.k === 'discard' && s.p[s.pend.p].hand.length <= HAND_LIMIT) || !legal(s).length)) { s.pend = null; run(s); } // choix devenu sans objet
+  return s;
+}
+
 // ---------- Pioches et rivières ----------
+const plain = (c) => CARD[c].el !== SLEEVE;
 function drawElem(s) {
   if (!s.dE.length) {
     if (!s.xE.length) return null;
@@ -69,7 +84,7 @@ function refill(s) {
       const c = s.dM.pop();
       if (c === LUNE) { s.moon = true; emit(s, 'moon', { c }); continue; }
       if (c === KERE) { finish(s); return; }
-      s.rM[i] = c;
+      s.rM[i] = c; s.idle = 0;
     }
   }
 }
@@ -87,7 +102,7 @@ export function pips(pl) {
   return n;
 }
 export const owns = (pl, id) => pl.board.some((b) => CARD[b.c].id === id);
-export const poisonSet = (pl) => new Set(pl.hand.filter((c) => !isElem(c)).map((c) => CARD[c].el));
+export const poisonSet = (pl) => new Set(pl.board.filter((b) => CARD[b.c].fam === 'poison').map((b) => CARD[b.c].el));
 export function score(s, i) {
   const me = s.p[i], a = pips(me), b = pips(s.p[1 - i]);
   const dom = [], sl = [];
@@ -131,14 +146,16 @@ export function payment(pl, d, any = null) {
   return out;
 }
 
-/** Détail d'un coût pour l'affichage : chaque élément est possédé (own), payé par une Foudre (jok) ou manquant (miss). */
+/** Éléments divins qui servent à payer la carte : un par élément, sans rien défausser. */
+export const freebies = (pl, d, any = null) => pl.board.filter((b) => CARD[b.c].fam === 'divin' && (d.any ? CARD[b.c].el === any : d.cost[CARD[b.c].el] > 0)).map((b) => b.c);
+/** Détail d'un coût pour l'affichage : chaque élément est offert par un Élément divin (perm), possédé (own), payé par une Foudre (jok) ou manquant (miss). */
 export function coverage(pl, d) {
   const perm = [0, 0, 0, 0, 0], have = [0, 0, 0, 0, 0], out = [];
   for (const b of pl.board) if (CARD[b.c].fam === 'divin') perm[CARD[b.c].el]++;
   for (const c of pl.hand) if (isElem(c) && CARD[c].el <= FOUDRE) have[CARD[c].el]++;
   const take = (a, e) => (a[e] > 0 ? (a[e]--, true) : false);
   // la Foudre du coût passe avant ses usages de joker, et la Foudre Divine n'en est jamais un
-  for (let e = FOUDRE; e >= 0; e--) for (let i = 0; i < d.cost[e]; i++) out.push([e, take(perm, e) || take(have, e) ? 'own' : 'miss']);
+  for (let e = FOUDRE; e >= 0; e--) for (let i = 0; i < d.cost[e]; i++) out.push([e, take(perm, e) ? 'perm' : take(have, e) ? 'own' : 'miss']);
   for (const o of out) if (o[1] === 'miss' && o[0] !== FOUDRE && take(have, FOUDRE)) o[1] = 'jok';
   return out.reverse();
 }
@@ -146,7 +163,7 @@ export function coverage(pl, d) {
 // ---------- Protections ----------
 /** La carte b du joueur pl est-elle à l'abri d'une attaque de la famille fam ? */
 export function shielded(pl, b, fam) {
-  if (b.s !== null && (fam === 'creature' || fam === 'heros' || fam === 'titan')) return true;
+  if (b.s !== null) return true; // une carte sleevée ne peut plus être ni volée ni détruite
   return pl.board.some((x) => x.g === b.c && CARD[x.c].guard?.includes(fam));
 }
 export const guardable = (pl) => pl.board.filter((b) => isAlly(b.c));
@@ -167,7 +184,7 @@ function autoGuards(pl) {
       // les Créatures attaquent les Héros, les Héros attaquent les Créatures, les Légendes volent n'importe quel Allié
       if (g.includes('creature') && d.fam === 'heros' && !shielded(pl, x, 'creature')) v += 3;
       if (g.includes('heros') && d.fam === 'creature' && !shielded(pl, x, 'heros')) v += 3;
-      if (g.includes('legende') && !shielded(pl, x, 'legende')) v += x.s !== null ? (CARD[x.s].god ? 6 : 4) : 1;
+      if (g.includes('legende') && !shielded(pl, x, 'legende')) v += 1;
       if (d.guard) v += 0.5;
       if (v > bv) { bv = v; best = x.c; }
     }
@@ -177,8 +194,7 @@ function autoGuards(pl) {
 
 // ---------- Déplacements élémentaires ----------
 function place(s, p, c, ev) {
-  if (CARD[c].fam === 'poison') s.p[p].hand.push(c);
-  else { s.p[p].board.push({ c, s: null, g: null, gm: false }); autoGuards(s.p[p]); }
+  s.p[p].board.push({ c, s: null, g: null, gm: false }); autoGuards(s.p[p]);
   emit(s, 'place', { c, p, ...ev });
 }
 function trash(s, c) { const t = typeOf(c); (t === 'M' ? s.xM : t === 'E' ? s.xE : s.xS).push(c); }
@@ -198,7 +214,12 @@ function steal(s, from, c, by) {
   autoGuards(a); autoGuards(s.p[1 - from]);
   emit(s, 'steal', { from, c, by });
 }
-function giveElem(s, p, c, src) { s.p[p].hand.push(c); emit(s, 'elem', { p, c, src }); }
+function giveElem(s, p, c, src) {
+  if (plain(c)) { s.p[p].hand.push(c); emit(s, 'elem', { p, c, src }); return; }
+  trash(s, c); emit(s, 'bonus', { p, c, src }); s.q.unshift({ o: 'bonus', p, c }); // une Sleeve bonus se joue aussitôt
+}
+/** Le joueur peut-il jouer une Sleeve bonus maintenant ? */
+export const canBonus = (s, p) => s.rS.some((c) => c !== null) && sleevable(s.p[p]).length > 0;
 function dropHand(s, p, cards, why) {
   if (!cards.length) { emit(s, 'nothing', { p, why: 'hand' }); return; }
   s.p[p].hand = s.p[p].hand.filter((c) => !cards.includes(c));
@@ -214,7 +235,7 @@ export function choices(s, d = s.pend) {
   const me = s.p[d.p], op = s.p[1 - d.p];
   switch (d.k) {
     case 'take2': return s.rE.filter((c) => c !== null && CARD[c].el < FOUDRE);
-    case 'elemRiver': return s.rE.filter((c) => c !== null);
+    case 'elemRiver': return s.rE.filter((c) => c !== null && (plain(c) || canBonus(s, d.p)));
     case 'allyRiver': return s.rM.filter((c) => c !== null && isAlly(c));
     case 'legendRiver': return s.rM.filter((c) => c !== null && CARD[c].fam === 'legende');
     case 'allyDeck': return s.dM.filter((c) => c !== LUNE && c !== KERE && isAlly(c));
@@ -222,10 +243,10 @@ export function choices(s, d = s.pend) {
     case 'allyDiscard': return s.xM.filter((c) => CARD[c].fam === 'creature' || CARD[c].fam === 'heros');
     case 'kill': return op.board.filter((b) => (d.what === 'perso' ? isPerso(b.c) && !shielded(op, b, 'titan')
       : CARD[b.c].fam === d.what && !shielded(op, b, CARD[d.c].fam))).map((b) => b.c);
-    case 'stealAlly': return op.board.filter((b) => isAlly(b.c)).map((b) => b.c);
-    case 'satyr': return [...op.board.filter((b) => isAlly(b.c) && !shielded(op, b, 'legende')), ...me.board.filter((b) => isAlly(b.c))].map((b) => b.c);
-    case 'titan': return [...op.board, ...me.board].map((b) => b.c).concat(s.rM.filter((c) => c !== null)).filter((c) => CARD[c].fam === 'titan');
-    case 'discard': return me.hand.filter(isElem);
+    case 'stealAlly': return op.board.filter((b) => isAlly(b.c) && b.s === null).map((b) => b.c);
+    case 'satyr': return [...op.board.filter((b) => isAlly(b.c) && !shielded(op, b, 'legende')), ...me.board.filter((b) => isAlly(b.c) && b.s === null)].map((b) => b.c);
+    case 'titan': return [...op.board, ...me.board].filter((b) => b.s === null).map((b) => b.c).concat(s.rM.filter((c) => c !== null)).filter((c) => CARD[c].fam === 'titan');
+    case 'discard': return me.hand.slice();
     default: return [];
   }
 }
@@ -233,7 +254,7 @@ const OPTIONAL = { satyr: true, titan: true, freeSleeve: true };
 function ask(s, op, k, extra) {
   const d = { p: op.p, k, c: op.c, ...extra };
   if (!choices(s, d).length) {
-    const blocked = k === 'kill' && s.p[1 - op.p].board.some((b) => (extra.what === 'perso' ? isPerso(b.c) : CARD[b.c].fam === extra.what));
+    const blocked = s.p[1 - op.p].board.some((b) => (k === 'kill' ? (extra.what === 'perso' ? isPerso(b.c) : CARD[b.c].fam === extra.what) : (k === 'stealAlly' || k === 'satyr') && isAlly(b.c)));
     if (blocked) emit(s, 'blocked', { p: 1 - op.p, c: op.c }); else none(s, op);
     return;
   }
@@ -310,6 +331,11 @@ const OPS = {
     if (!s.xM.length) return none(s, op);
     place(s, op.p, s.xM.pop(), { src: 'xM' });
   },
+  bonus(s, op) { // sans personnage à sleever, une autre carte de la pioche la remplace
+    if (canBonus(s, op.p)) { pend(s, op.p, 'freeSleeve', { c: op.c, must: true }); return; }
+    const c = fromDeck(s, plain, s.dE) ?? fromDeck(s, plain, s.xE);
+    if (c !== null) giveElem(s, op.p, c, 'deck');
+  },
   freeSleeve(s, op) { if (s.rS.some((c) => c !== null) && sleevable(s.p[op.p]).length) pend(s, op.p, 'freeSleeve', { c: op.c }); else none(s, op); },
   titan(s, op) { if (choices(s, { p: op.p, k: 'titan' }).length) pend(s, op.p, 'titan', { c: op.c }); },
   flushE(s) { flush(s, 'E'); },
@@ -324,12 +350,13 @@ function run(s) { // déroule la file d'effets jusqu'à la prochaine décision
     if (s.q.length) { const op = s.q.shift(); OPS[op.o](s, op); continue; }
     if (s.acts > 0) return; // action libre du joueur courant
     const pl = s.p[s.turn];
-    if (pl.hand.filter(isElem).length > HAND_LIMIT) { pend(s, s.turn, 'discard', {}); return; }
+    if (pl.hand.length > HAND_LIMIT) { pend(s, s.turn, 'discard', {}); return; }
     s.turn = 1 - s.turn; s.n++; s.acts = 1;
     if (s.p[s.turn].skip) {
       s.p[s.turn].skip = false; emit(s, 'skipped', { p: s.turn });
       s.turn = 1 - s.turn; s.n++;
     }
+    if (s.idle++ >= STALE) { emit(s, 'stuck', { why: 'stale' }); flush(s, 'M'); if (s.over) return; s.idle = 1; }
     emit(s, 'turn', { p: s.turn });
     // impasse : plus personne n'a de Drachme et toute la rivière en réclame une, on la renouvelle
     if (s.p.every((q) => q.coins === 0) && s.rM.every((c) => c === null || CARD[c].coin)) { emit(s, 'stuck', {}); flush(s, 'M'); }
@@ -351,21 +378,19 @@ export function legal(s) {
   if (s.pend) {
     const { k, p } = s.pend;
     if (k === 'hades') return [{ t: 'mode', m: 'god' }, { t: 'mode', m: 'ally' }];
-    if (k === 'freeSleeve') return [...sleeveMoves(s, p, true), { t: 'skip' }];
+    if (k === 'freeSleeve') return s.pend.must ? sleeveMoves(s, p, true) : [...sleeveMoves(s, p, true), { t: 'skip' }];
     const l = choices(s).map((c) => ({ t: 'pick', c }));
     if (OPTIONAL[k]) l.push({ t: 'skip' });
     return l;
   }
   const p = s.turn, pl = s.p[p], out = [];
-  for (const c of s.rE) if (c !== null) out.push({ t: 'take', c });
+  for (const c of s.rE) if (c !== null && (plain(c) || canBonus(s, p))) out.push({ t: 'take', c });
   for (const c of s.rM) {
     if (c === null) continue;
     const d = CARD[c];
     if (d.any) { for (let e = 0; e < 5; e++) if (payment(pl, d, e)) out.push({ t: 'ven', c, any: e }); } else if (payment(pl, d)) out.push({ t: 'ven', c });
   }
   out.push(...sleeveMoves(s, p, false));
-  const bonus = pl.hand.find((c) => CARD[c].el === SLEEVE && isElem(c));
-  if (bonus !== undefined) for (const m of sleeveMoves(s, p, true)) out.push({ ...m, t: 'bonus', card: bonus });
   return out.length ? out : [{ t: 'pass' }];
 }
 /** Réaffectation gratuite d'un protecteur pendant son tour. */
@@ -402,18 +427,16 @@ export function apply(s, m) {
         pl.hand = pl.hand.filter((c) => !paid.includes(c));
         paid.forEach((c) => trash(s, c));
         pl.coins -= def.coin || 0;
-        const ev = def.fam === 'event';
+        const ev = def.fam === 'event', free = freebies(pl, def, m.any ?? null);
         if (ev) trash(s, m.c);
-        else if (def.fam === 'poison') pl.hand.push(m.c);
         else { pl.board.push({ c: m.c, s: null, g: null, gm: false }); autoGuards(pl); }
-        emit(s, 'ven', { p, c: m.c, paid });
+        emit(s, 'ven', { p, c: m.c, paid, free });
         gain(s, p, def.val, m.c);
         queueFx(s, p, m.c);
         fill(s);
         break;
       }
       case 'sleeve': s.acts--; pl.coins -= CARD[m.c].price; putSleeve(s, p, m.c, m.on, 'coins'); break;
-      case 'bonus': pl.hand = pl.hand.filter((c) => c !== m.card); trash(s, m.card); putSleeve(s, p, m.c, m.on, 'bonus'); break;
       case 'pass': s.acts--; break;
       default: throw new Error(`coup inconnu ${m.t}`);
     }

@@ -1,5 +1,5 @@
-import { CARD, EL_NAME, MYTH, SLEEVES, LUNE, KERE, SLEEVE, isElem, isAlly, costText } from './cards.js';
-import { newGame, clone, apply, legal, actor, withEvents, payment, choices, sleevable, setGuard, score, pips, guardable, LENGTHS } from './engine.js';
+import { CARD, EL_NAME, MYTH, SLEEVES, LUNE, KERE, SLEEVE, isAlly, costText } from './cards.js';
+import { newGame, clone, apply, legal, actor, withEvents, payment, choices, sleevable, setGuard, score, pips, guardable, canBonus, poisonSet, LENGTHS } from './engine.js';
 import * as fx from './fx.js';
 import * as tb from './table.js';
 import { inspect, closePreview, sheet, tile, pick, choose, banner, pop, toast, medal } from './ui.js';
@@ -146,7 +146,7 @@ async function prompt() {
     case 'elemRiver': tb.highlight(G, set); hint(`${srcName()} : prenez un élément`, 'go'); break;
     case 'allyRiver': tb.highlight(G, set); hint(`${srcName()} : choisissez un Allié`, 'go'); break;
     case 'legendRiver': tb.highlight(G, set); hint(`${srcName()} : Légende à défausser`, 'go'); break;
-    case 'discard': tb.highlight(G, set); zone('h'); hint(`Main pleine : défaussez ${G.p[0].hand.filter(isElem).length - 7}`, 'warn'); break;
+    case 'discard': tb.highlight(G, set); zone('h'); hint(`Main pleine : défaussez ${G.p[0].hand.length - 7}`, 'warn'); break;
     case 'hades': {
       const m = await choose({ title: 'Hadès', sub: 'Que réclamez-vous aux Enfers ?', options: [{ v: 'god', label: 'Ressusciter un Dieu', cls: 'gold' }, { v: 'ally', label: 'Choisir deux Alliés dans la pioche', cls: 'gold' }] });
       if (k === token) act({ t: 'mode', m }); break;
@@ -161,7 +161,7 @@ async function prompt() {
     case 'allyDiscard': P({ title: srcName(), sub: `Reprenez une Créature ou un Héros de la défausse${d.coins ? ' et gagnez ses Drachmes' : ''}.`, cards: [...set].map(S), ok: 'Reprendre' }); break;
     case 'allyDeck': P({ title: srcName(), sub: 'Choisissez un Allié dans la pioche.', cards: [...set].sort((a, b) => a - b).map(S), ok: 'Choisir' }); break;
     case 'freeSleeve': {
-      const c = await pick({ title: 'Sleevez !', sub: 'Choisissez une sleeve gratuite dans la rivière.', cards: G.rS.filter((x) => x !== null).map(S), ok: 'Choisir', skip: 'Renoncer' });
+      const c = await pick({ title: 'Sleevez !', sub: d.must ? 'Votre Sleeve bonus se joue tout de suite : choisissez une sleeve gratuite.' : 'Choisissez une sleeve gratuite dans la rivière.', cards: G.rS.filter((x) => x !== null).map(S), ok: 'Choisir', skip: d.must ? null : 'Renoncer' });
       if (k !== token) return;
       if (c === null) { act({ t: 'skip' }); return; }
       const on = await target(c, false); if (k === token) act({ t: 'sleeve', c, on });
@@ -188,17 +188,13 @@ async function buy(c) { // vénérer
   } else if (!payment(G.p[0], d)) return;
   act(d.any ? { t: 'ven', c, any } : { t: 'ven', c });
 }
-async function buySleeve(c, card) {
+async function buySleeve(c) {
   const k = token, on = await target(c);
   if (k !== token) return;
   if (on === null) { tb.render(G, { d: 200 }); return; }
-  act(card === undefined ? { t: 'sleeve', c, on } : { t: 'bonus', c, on, card });
+  act({ t: 'sleeve', c, on });
 }
-async function useBonus(card) {
-  if (!sleevable(G.p[0]).length) { toast('Il vous faut un personnage non sleevé.'); return; }
-  const k = token, c = await pick({ title: 'Sleeve bonus', sub: 'Échangez-la contre n’importe quelle sleeve, sans dépenser votre action.', cards: G.rS.filter((x) => x !== null).map((x) => ({ c: x })), ok: 'Choisir', skip: 'Annuler' });
-  if (c !== null && k === token) buySleeve(c, card);
-}
+const NOBONUS = 'Une Sleeve bonus se joue aussitôt : il vous faut un personnage sans sleeve.';
 /** Cartes voisines de c, dans l'ordre où on les voit : on passe de l'une à l'autre en balayant. */
 function siblings(c) {
   const f = tb.focused(), z = tb.node(c)?.dataset.zone;
@@ -216,8 +212,11 @@ function show1(c) {
   const b = [...me.board, ...G.p[1].board].find((x) => x.c === c); o.sleeve = b?.s ?? null;
   if (b && b.g !== null && b.g !== undefined) o.note = `Protège ${CARD[b.g].name}.`;
   if (mine && pend && z[0] !== 'b' && n.classList.contains('pick')) o.actions.push({ label: pend.k === 'legendRiver' || pend.k === 'discard' ? 'Défausser' : z === 'rE' ? 'Prendre' : 'Ajouter à mon jeu', cls: 'gold', fn: () => act({ t: 'pick', c }) });
-  else if (z === 'rE' && ready) o.actions.push({ label: 'Prendre', cls: 'gold', fn: () => act({ t: 'take', c }) });
-  else if (z === 'h' && ready && isElem(c) && d.el === SLEEVE) o.actions.push({ label: 'Utiliser', cls: 'gold', fn: () => useBonus(c) });
+  else if (z === 'rE' && ready) {
+    const can = d.el !== SLEEVE || canBonus(G, 0);
+    if (!can) o.note = NOBONUS;
+    o.actions.push({ label: 'Prendre', cls: 'gold', off: !can, fn: () => act({ t: 'take', c }) });
+  }
   else if (z === 'rM') {
     const can = d.any ? [0, 1, 2, 3, 4].some((e) => payment(me, d, e)) : !!payment(me, d);
     o.note = ready && !can ? (me.coins < (d.coin || 0) ? 'Il vous manque des Drachmes.' : 'Il vous manque des éléments.') : warn(d, ready);
@@ -239,7 +238,7 @@ function tap(c) {
   const mine = !busy && actor(G) === 0, picked = mine && G.pend && n.classList.contains('pick');
   if (!tb.focused() && (z === 'h' || z === 'bM' || z === 'bO')) { zone(z); return; }
   if (picked && (z === 'rE' || z === 'h')) { act({ t: 'pick', c }); return; }
-  if (z === 'rE' && mine && !G.pend) { act({ t: 'take', c }); return; }
+  if (z === 'rE' && mine && !G.pend) { if (CARD[c].el === SLEEVE && !canBonus(G, 0)) toast(NOBONUS); else act({ t: 'take', c }); return; }
   show1(c);
 }
 
@@ -252,11 +251,11 @@ function zone(z) {
   const drop = G.pend?.k === 'discard' && !busy && actor(G) === 0;
   const tabs = [['h', 'Main', G.p[0].hand.length], ['bM', 'Royaume', G.p[0].board.length], ['bO', who(1), G.p[1].board.length]];
   let foot;
-  if (hand) foot = `<p class="sub">${drop ? `<b>Main pleine.</b> Touchez ${G.p[0].hand.filter(isElem).length - 7 > 1 ? `les ${G.p[0].hand.filter(isElem).length - 7} cartes` : 'la carte'} à défausser.` : n ? 'Touchez une carte pour la lire.' : 'Votre main est vide.'}</p>`;
+  if (hand) foot = `<p class="sub">${drop ? `<b>Main pleine.</b> Touchez ${G.p[0].hand.length - 7 > 1 ? `les ${G.p[0].hand.length - 7} cartes` : 'la carte'} à défausser.` : n ? 'Touchez une carte pour la lire.' : 'Votre main est vide.'}</p>${divins(G.p[0]).length ? `<p class="sub perms">${divins(G.p[0]).map(perm).join('')} en plus à chaque paiement</p>` : ''}`;
   else {
-    const a = pips(G.p[p]), b = pips(G.p[1 - p]), sc = score(G, p), parts = [[sc.coins, 'Drachmes'], [sc.domPts, 'Domaines'], [sc.slPts, 'sleeves'], [p === 0 || over ? sc.poison : 0, 'Poisons']].filter((x, i) => x[0] || !i).map((x) => x.join(' ')).join(' + ');
+    const a = pips(G.p[p]), b = pips(G.p[1 - p]), sc = score(G, p), parts = [[sc.coins, 'Drachmes'], [sc.domPts, 'Domaines'], [sc.slPts, 'sleeves'], [sc.poison, 'Poisons']].filter((x, i) => x[0] || !i).map((x) => x.join(' ')).join(' + ');
     foot = `<div class="maj">${[0, 1, 2, 3, 4].map((e) => `<span class="${a[e] > b[e] ? 'lead' : ''}">${medal(e)}<b>${a[e]}</b><small>contre ${b[e]}</small></span>`).join('')}</div>
-      <p class="sub">${over ? 'Total final' : 'Score si tout s’arrêtait là'} : <b>${sc.total}</b>${parts ? ` <small>(${parts})</small>` : ''}</p>`;
+      <p class="sub">${over ? 'Total final' : 'Score si tout s’arrêtait là'} : <b>${sc.total}</b>${parts ? ` <small>(${parts})</small>` : ''}${poisonSet(G.p[p]).size ? ` <small>· ${poisonSet(G.p[p]).size} Poison${poisonSet(G.p[p]).size > 1 ? 's' : ''} sur 5</small>` : ''}</p>`;
   }
   $('#focus')?.remove();
   const f = el('', `<div class="tabs">${tabs.map(([k, t, c]) => `<button data-z="${k}" class="${k === z ? 'on' : ''}">${t} <i>${c}</i></button>`).join('')}</div>${n || hand ? '' : `<p class="none">${p ? `${who(1)} n’a encore aucune carte en jeu.` : 'Vous n’avez encore aucune carte en jeu.'}</p>`}<div class="foot">${foot}<button class="btn">${over ? 'Retour au score' : 'Fermer'}</button></div>`);
@@ -288,7 +287,7 @@ function warn(d, act) { // prévient quand l'effet ne ferait rien
   if (o === 'kill' && !choices(G, { p: 0, k: 'kill', what: d.fx[0][1], c: MYTH.find((c) => CARD[c] === d) }).length) return 'Aucune cible possible chez votre adversaire.';
   if (o === 'legendRiver' && !G.rM.some((c) => c !== null && CARD[c].fam === 'legende')) return 'Aucune Légende dans la rivière.';
   if (o === 'last' && !G.xM.length) return 'La défausse est vide.';
-  if (o === 'stealAlly' && !op.board.some((b) => isAlly(b.c))) return 'Votre adversaire n’a aucun Allié.';
+  if (o === 'stealAlly' && !op.board.some((b) => isAlly(b.c) && b.s === null)) return 'Votre adversaire n’a aucun Allié sans sleeve.';
   return '';
 }
 
@@ -350,9 +349,20 @@ function count(id, p, v) {
   n.parentElement.animate([{ transform: 'scale(1.28)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,1.6,.4,1)' });
   requestAnimationFrame(f);
 }
+/** Éléments garantis par les Éléments divins du joueur, et leur pastille ∞. */
+const divins = (pl) => pl.board.filter((b) => CARD[b.c].fam === 'divin').map((b) => CARD[b.c].el).sort();
+const perm = (e) => `<span class="perm" data-el="${e}" title="${EL_NAME[e]} permanent">${medal(e)}<b>∞</b></span>`;
+/** Montre quels Éléments divins viennent de payer une partie du coût. */
+function free(e) {
+  if (!e.free?.length) return;
+  const names = e.free.map((c) => CARD[c].name).join(' et ');
+  say(`${names} ${e.free.length > 1 ? 'offrent' : 'offre'} ${e.free.length} élément${e.free.length > 1 ? 's' : ''}`, e.p);
+  if (!e.p) for (const c of e.free) { const n = $(`#perm [data-el="${CARD[c].el}"]`); if (!n) continue; n.classList.remove('used'); void n.offsetWidth; n.classList.add('used'); const r = n.getBoundingClientRect(); fx.shock(r.x + r.width / 2, r.y + r.height / 2, elPal(c), 50, 0.4); }
+}
 function hud(s) {
   count('#me-coins b', 0, s.p[0].coins); count('#opp-coins b', 1, s.p[1].coins);
   $('#opp-hand').textContent = s.p[1].hand.length;
+  const pm = divins(s.p[0]); if ($('#perm').dataset.k !== pm.join()) { $('#perm').dataset.k = pm.join(); $('#perm').innerHTML = pm.map(perm).join(''); }
   $('#token').classList.toggle('foe', s.turn === 1); $('#token b').textContent = s.turn === 0 && s.acts > 1 ? s.acts : '';
   $('#stage').dataset.turn = s.turn;
   $('#opp-skip').hidden = !s.p[1].skip; $('#me-skip').hidden = !s.p[0].skip;
@@ -465,8 +475,12 @@ async function play(e, s) {
       if (!p) { const q = screenOf(e.c); fx.shock(q.x, q.y, elPal(e.c), 46, 0.3, 0, 5); fx.burst(q.x, q.y, elPal(e.c), 9, { speed: 240, size: 4 }); }
       break;
     }
+    case 'bonus': {
+      say(`${who(p)} ${p ? 'pioche' : 'piochez'} une Sleeve bonus`, p); tb.render(s, { d: 330, stagger: 0 }); hud(s);
+      const q = p ? { x: innerWidth / 2, y: innerHeight * 0.24 } : center(); fx.shock(q.x, q.y, fx.PAL.zeus, 120, 0.5); pop('Sleeve bonus !', q, 'name'); await wait(620); break;
+    }
     case 'refill': tb.render(s, { d: 280 }); await wait(190); break;
-    case 'ven': await showVen(e, s); break;
+    case 'ven': free(e); await showVen(e, s); break;
     case 'gain': {
       const to = tb.coinPos(p), a = tb.node(e.c) ? screenOf(e.c) : center();
       fx.coins(a, to, e.n); pop(`+${e.n}`, { x: a.x, y: a.y - 30 }, 'plus'); await wait(520); hud(s); fx.shock(to.x, to.y, fx.PAL.or, 40, 0.35); await wait(160); say(`${who(p)} ${p ? 'gagne' : 'gagnez'} ${e.n} Drachme${e.n > 1 ? 's' : ''}`, p); break;
@@ -509,7 +523,7 @@ async function play(e, s) {
       const q = e.which === 'M' ? tb.toScreen(tb.Z.mid.M) : tb.toScreen(tb.Z.mid.E);
       say(`La rivière ${e.which === 'M' ? 'Mythologie' : 'Éléments'} est remplacée`, -1); fx.shock(q.x, q.y, fx.PAL.or, 260, 0.6); fx.gusts(fx.PAL.sable, 14, q.y - 70, q.y + 70); shake(6); tb.render(s, { d: 420 }); await wait(460); break;
     }
-    case 'stuck': toast('Plus personne ne peut payer : la rivière est renouvelée.'); await wait(700); break;
+    case 'stuck': toast(e.why === 'stale' ? '10 tours sans y toucher : la rivière Mythologie est renouvelée.' : 'Plus personne ne peut payer : la rivière est renouvelée.'); await wait(700); break;
     case 'sleeve': await showSleeve(e, s); break;
     case 'blocked': { const q = { x: innerWidth / 2, y: innerHeight * (p ? 0.2 : 0.66) }; fx.shield(q.x, q.y, fx.PAL.azur, 130, 1, 24); fx.shock(q.x, q.y, fx.PAL.azur, 130, 0.5); pop('<i class="ishield"></i>Protégé !', q, 'name'); say(`${who(p)} ${p ? 'est' : 'êtes'} protégé${p ? '' : 's'}`, p); await wait(700); break; }
     case 'nothing': pop('Sans effet', { x: innerWidth / 2, y: innerHeight * 0.5 }, 'mute', 700); await wait(420); break;

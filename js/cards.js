@@ -112,7 +112,7 @@ const swapTxt = 'Donnez ou prenez une carte Allié à votre adversaire.';
   { el, coin: 1 }));
 ['Poison de Terre', 'Poison d’Eau', 'Poison d’Air', 'Poison de Feu', 'Poison de Foudre'].forEach((n, el) => {
   for (let k = 0; k < 2; k++) add(`poison-${EL[el]}`, n, 'poison', [0, 0, 0, 0, 0], 0, [],
-    'Si vous possédez les 5 fioles de poison différentes dans votre main en fin de partie, recevez 20 Drachmes.', { el, coin: 1 });
+    'Si vous possédez les 5 fioles de poison différentes devant vous en fin de partie, recevez 20 Drachmes.', { el, coin: 1 });
 });
 
 // ---- Événements ----
@@ -134,7 +134,7 @@ const E = [];
 [[TERRE, 36], [EAU, 36], [AIR, 36], [FEU, 36], [FOUDRE, 16], [SLEEVE, 4], [FOUDRE, 4]].forEach(([el, n]) => {
   const key = el === SLEEVE ? 'sleeve' : EL[el];
   for (let k = 0; k < n; k++) E.push({ id: `element-${key}`, name: el === SLEEVE ? 'Sleeve bonus' : EL_NAME[el], fam: 'element', el, img: `element-${key}`,
-    text: el === SLEEVE ? 'Super bonus : pendant votre tour, échangez cette carte contre n’importe quelle sleeve de la rivière, sans dépenser votre action.'
+    text: el === SLEEVE ? 'Super bonus : dès que vous la piochez, glissez gratuitement n’importe quelle sleeve de la rivière sur l’un de vos personnages.'
       : el === FOUDRE ? 'Joker : remplace n’importe quel autre élément.' : 'Sert à vénérer les cartes de la rivière Mythologie.' });
 });
 
@@ -142,7 +142,7 @@ const E = [];
 const S = [];
 [TERRE, EAU, AIR, FEU].forEach((el) => {
   for (let k = 0; k < 4; k++) S.push({ id: `sleeve-${EL[el]}`, name: `Sleeve ${EL_NAME[el]}`, fam: 'sleeve', el, price: 2, img: `sleeve-${EL[el]}`,
-    text: `Ajoute 2 ${EL_NAME[el]}. Protège la carte des Créatures, des Titans et des Héros.` });
+    text: `Ajoute 2 ${EL_NAME[el]}. La carte ne peut plus être ni volée ni détruite.` });
 });
 [['artemis', 'Arc d’Ortygie', TERRE, 'Artémis'], ['hermes', 'Caducée de Cyllène', AIR, 'Hermès'], ['apollon', 'Carquois de Délos', AIR, 'Apollon'],
   ['hades', 'Casque de l’Érèbe', TERRE, 'Hadès'], ['ares', 'Lame d’Ouranos', FEU, 'Arès'], ['aphrodite', 'Conque de Cythère', EAU, 'Aphrodite'],
@@ -150,7 +150,7 @@ const S = [];
   ['demeter', 'Corne d’Amalthée', TERRE, 'Déméter'], ['hestia', 'Flamme du Prytanée', FEU, 'Hestia'], ['hephaistos', 'Marteau de Lemnos', FEU, 'Héphaïstos'],
   ['poseidon', 'Trident de Sounion', EAU, 'Poséidon'], ['dionysos', 'Thyrse du Cithéron', TERRE, 'Dionysos']].forEach(([god, name, el, gn]) =>
   S.push({ id: `sleeve-divine-${god}`, name, fam: 'sleeve', el, price: 5, god: `dieu-${god}`, img: `sleeve-divine-${god}`,
-    text: `Ajoute 2 ${EL_NAME[el]} et protège la carte. Défaussez un Titan où qu’il se trouve. En fin de partie, +5 Drachmes si vous possédez ${gn}.` }));
+    text: `Ajoute 2 ${EL_NAME[el]} et rend la carte intouchable. Défaussez un Titan sans sleeve, où qu’il se trouve. En fin de partie, +5 Drachmes si vous possédez ${gn}.` }));
 
 /** Index global : uid -> définition. Mythologie 0+, Éléments 200+, Sleeves 400+. */
 export const CARD = [];
